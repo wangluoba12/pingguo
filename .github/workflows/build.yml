@@ -22,7 +22,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: '1.26.x'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -50,7 +50,6 @@ jobs:
           PACKAGE_NAME: com.pingguo.app
           PROJECT_URL: https://github.com/${{ github.repository }}
           GOPROXY: https://goproxy.cn,direct
-          GOSUMDB: "off"
         run: |
           flutter --version
           python3 scripts/build_android.py --abi arm64-v8a
@@ -80,7 +79,7 @@ jobs:
       - name: Setup Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.24.x'
+          go-version: '1.26.x'
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -105,7 +104,6 @@ jobs:
           PACKAGE_NAME: com.pingguo.app
           PROJECT_URL: https://github.com/${{ github.repository }}
           GOPROXY: https://goproxy.cn,direct
-          GOSUMDB: "off"
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
         run: |
