@@ -148,6 +148,10 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 	if err != nil {
 		return nativeUpdate{}, fmt.Errorf("更新服务器请求失败：%w", err)
 	}
+	// 服务端关闭版本提示后，整轮检查直接结束，不再比对版本号。
+	if !latest.Available {
+		return nativeUpdate{}, nil
+	}
 	number, valid := nativeAppBuildNumber(latest.Version)
 	if !valid {
 		return nativeUpdate{}, errors.New("更新服务器没有返回有效的版本号")
