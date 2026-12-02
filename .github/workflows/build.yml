@@ -36,9 +36,22 @@ jobs:
           export ANDROID_SDK_ROOT=$ANDROID_HOME
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager --install "ndk;28.2.13676358" "platforms;android-34" "build-tools;34.0.0" || true
-          ls -la $ANDROID_HOME/ndk/ 2>/dev/null
+          # 定位 sdkmanager（可能在 cmdline-tools/latest/bin 或 cmdline-tools/<ver>/bin）
+          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          if [ -z "$SDKMGR" ]; then
+            echo "未找到 sdkmanager，尝试安装 cmdline-tools"
+            mkdir -p "$ANDROID_HOME/cmdline-tools"
+            curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-12266719_latest.zip" -o /tmp/cmt.zip
+            unzip -q -o /tmp/cmt.zip -d "$ANDROID_HOME/cmdline-tools"
+            mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest" 2>/dev/null || true
+            SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          fi
+          echo "SDKMGR=$SDKMGR"
+          SDKBIN=$(dirname "$SDKMGR")
+          export PATH="$SDKBIN:$PATH"
+          yes | "$SDKMGR" --licenses >/dev/null 2>&1 || true
+          "$SDKMGR" --install "ndk;28.2.13676358" "platforms;android-34" "build-tools;34.0.0"
+          ls -la "$ANDROID_HOME/ndk/" 2>/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Fetch maccms module
