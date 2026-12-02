@@ -7,8 +7,14 @@ import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
 
 class AccountPage extends StatefulWidget {
-  const AccountPage({super.key, required this.account});
+  const AccountPage({
+    super.key,
+    required this.account,
+    this.onLoggedIn,
+  });
   final AccountStore account;
+  /// 登录/注册成功后调用，用于登录后续播等场景。
+  final VoidCallback? onLoggedIn;
 
   @override
   State<AccountPage> createState() => _AccountPageState();
@@ -64,7 +70,10 @@ class _AccountPageState extends State<AccountPage> {
         await widget.account.saveLogin(result);
       }
       if (!mounted) return;
-      Navigator.of(context).pop();
+      widget.onLoggedIn?.call();
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+      }
     } on AccountException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } catch (_) {

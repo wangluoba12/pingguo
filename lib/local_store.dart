@@ -38,6 +38,7 @@ const _movedFlags = {
 const _movedTexts = {'themeColor', 'ignoredUpdate'};
 const _backupFlags = {
   'checkUpdates',
+  'playRequireLogin',
   'shareUsage',
   'exportAfterDownload',
   'deleteAfterAutoExport',
@@ -543,6 +544,7 @@ class LocalStore extends ChangeNotifier {
   };
   bool get blurAllCovers => _flag('blurAllCovers', true);
   bool get checkUpdates => _flag('checkUpdates', true);
+  bool get playRequireLogin => _flag('playRequireLogin', true);
   bool get autoExport => _flag('exportAfterDownload', false);
   bool get deleteAfterAutoExport => _flag('deleteAfterAutoExport', false);
   bool get deleteAfterManualExport => _flag('deleteAfterManualExport', false);
@@ -768,6 +770,8 @@ class LocalStore extends ChangeNotifier {
       : Future.value();
   Future<void> setBlurAllCovers(bool value) => _setting('blurAllCovers', value);
   Future<void> setCheckUpdates(bool value) => _setting('checkUpdates', value);
+  Future<void> setPlayRequireLogin(bool value) =>
+      _setting('playRequireLogin', value);
   Future<void> setAutoExport(bool value) =>
       _setting('exportAfterDownload', value);
   Future<void> setDeleteAfterAutoExport(bool value) =>

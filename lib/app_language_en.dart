@@ -1136,6 +1136,10 @@ const englishTexts = <String, String>{
   '当前版本 {0}，本次更新为强制更新，请下载安装后继续使用。':
       'Current version {0}. This is a required update. Download and install it to keep using the app.',
   '立即更新': 'Update now',
+  '开启后必须登录账号才能播放视频': 'Require sign-in before playing videos',
+  '播放需登录': 'Sign-in to watch',
+  '请先登录账号后再观看视频。': 'Please sign in before watching videos.',
+  '需要登录': 'Login required',
   '更新内容：': "What's new:",
   '公告': 'Notice',
   '我知道了': 'Got it',

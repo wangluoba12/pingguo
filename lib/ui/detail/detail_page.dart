@@ -12,6 +12,7 @@ import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../downloads/download_picker_page.dart';
+import '../mine/account_page.dart';
 import '../player/playback_handle.dart';
 import '../player/playback_page.dart';
 import '../shell/app_shell.dart';
@@ -375,6 +376,39 @@ class _DetailPageState extends State<DetailPage> {
       return false;
     }
     if (!mounted || !details.allowed) return false;
+    // 强制登录校验：未登录时弹窗引导，登录成功后自动继续播放本集。
+    final scope = AppScope.of(context);
+    final account = scope.account;
+    if (widget.store.playRequireLogin && account != null && !account.loggedIn) {
+      final logged = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(tr('需要登录')),
+          content: Text(tr('请先登录账号后再观看视频。')),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(tr('取消')),
+            ),
+            FilledButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text(tr('去登录')),
+            ),
+          ],
+        ),
+      );
+      if (logged != true || !mounted) return false;
+      final ok = await openPage<bool>(
+        context,
+        (_) => AccountPage(
+          account: account,
+          onLoggedIn: () {},
+        ),
+      );
+      if (ok != true || !mounted) return false;
+      // 登录后 account.loggedIn 已更新，继续走下面的播放流程。
+    }
     final position = _startAt(index, resume: resume);
     final handle = _handle ?? _open(index, position: position);
     _handle = null;
