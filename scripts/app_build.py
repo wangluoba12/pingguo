@@ -15,7 +15,7 @@ class AppBuild:
 
     @property
     def bundle_identifier(self):
-        return os.environ.get('PACKAGE_NAME', '').strip() or 'com.pingguo.app'
+        return os.environ.get('PACKAGE_NAME', '').strip() or 'com.apps.epid'
 
     @property
     def flutter_arguments(self):
