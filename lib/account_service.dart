@@ -6,7 +6,7 @@ import 'app_language.dart';
 
 const accountApiBase = String.fromEnvironment(
   'ACCOUNT_API_BASE',
-  defaultValue: 'http://103.240.198.122',
+  defaultValue: 'https://3ks.hulku.cn',
 );
 
 class AccountException implements Exception {

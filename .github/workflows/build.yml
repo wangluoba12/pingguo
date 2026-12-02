@@ -58,7 +58,7 @@ jobs:
       - name: Fetch maccms module
         run: |
           mkdir -p /tmp/bundled
-          curl -fsSL "http://103.240.198.122/maccms.zip" -o /tmp/maccms.zip
+          curl -fsSL "https://3ks.hulku.cn/maccms.zip" -o /tmp/maccms.zip
           unzip -o /tmp/maccms.zip -d /tmp/bundled/maccms
           ls -la /tmp/bundled/maccms
 
@@ -66,10 +66,10 @@ jobs:
         env:
           BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.apps.epid
-          PROJECT_URL: http://103.240.198.122
-          UPDATE_SERVER_URL: http://103.240.198.122
-          RELEASE_URL: http://103.240.198.122/releases/2.0.7+119/
-          ACCOUNT_API_BASE: http://103.240.198.122
+          PROJECT_URL: https://3ks.hulku.cn
+          UPDATE_SERVER_URL: https://3ks.hulku.cn
+          RELEASE_URL: https://3ks.hulku.cn/releases/2.0.7+119/
+          ACCOUNT_API_BASE: https://3ks.hulku.cn
           GOPROXY: https://goproxy.cn,direct
         run: |
           flutter --version
@@ -118,7 +118,7 @@ jobs:
       - name: Fetch maccms module
         run: |
           mkdir -p /tmp/bundled
-          curl -fsSL "http://103.240.198.122/maccms.zip" -o /tmp/maccms.zip
+          curl -fsSL "https://3ks.hulku.cn/maccms.zip" -o /tmp/maccms.zip
           unzip -o /tmp/maccms.zip -d /tmp/bundled/maccms
 
       - name: Import signing certificate
@@ -185,10 +185,10 @@ jobs:
         env:
           BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.apps.epid
-          PROJECT_URL: http://103.240.198.122
-          UPDATE_SERVER_URL: http://103.240.198.122
-          RELEASE_URL: http://103.240.198.122/releases/2.0.7+119/
-          ACCOUNT_API_BASE: http://103.240.198.122
+          PROJECT_URL: https://3ks.hulku.cn
+          UPDATE_SERVER_URL: https://3ks.hulku.cn
+          RELEASE_URL: https://3ks.hulku.cn/releases/2.0.7+119/
+          ACCOUNT_API_BASE: https://3ks.hulku.cn
           GOPROXY: https://goproxy.cn,direct
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
