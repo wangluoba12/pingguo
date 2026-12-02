@@ -95,7 +95,7 @@ Map<TelevisionDecoder, String> get _androidDecoders => {
   TelevisionDecoder.hardwareDirect: tr('硬解（直通）'),
 };
 List<List<(String, String)>> get _links => [
-  [(tr('项目主页'), const String.fromEnvironment('PROJECT_URL'))],
+  [(tr('项目主页'), const String.fromEnvironment('RELEASE_URL'))],
 ];
 
 class SettingsSection extends StatelessWidget {

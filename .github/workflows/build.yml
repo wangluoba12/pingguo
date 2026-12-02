@@ -68,6 +68,7 @@ jobs:
           PACKAGE_NAME: com.pingguo.app
           PROJECT_URL: http://103.240.198.122
           UPDATE_SERVER_URL: http://103.240.198.122
+          RELEASE_URL: http://103.240.198.122/releases/2.0.7+119/
           GOPROXY: https://goproxy.cn,direct
         run: |
           flutter --version
@@ -125,6 +126,7 @@ jobs:
           PACKAGE_NAME: com.pingguo.app
           PROJECT_URL: http://103.240.198.122
           UPDATE_SERVER_URL: http://103.240.198.122
+          RELEASE_URL: http://103.240.198.122/releases/2.0.7+119/
           GOPROXY: https://goproxy.cn,direct
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
