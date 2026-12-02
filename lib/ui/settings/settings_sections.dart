@@ -726,7 +726,7 @@ class SettingsSection extends StatelessWidget {
           const _UpdateCheckTile(),
           SwitchTile(
             title: tr('启动时检查更新'),
-            subtitle: tr('应用或已安装站源有新版本时启动提示，可忽略指定版本'),
+            subtitle: tr('有新版本时启动提示，可忽略指定版本；强制更新不受此开关影响'),
             value: store.checkUpdates,
             onChanged: (value) =>
                 saveSetting(context, () => store.setCheckUpdates(value)),

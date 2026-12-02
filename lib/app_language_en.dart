@@ -1025,8 +1025,8 @@ const englishTexts = <String, String>{
       'When set per source, that source\'s requests, playback and downloads use this mode first',
   '{0} · 代理地址': '{0} · Proxy address',
   '启动时检查更新': 'Check for updates on launch',
-  '应用或已安装站源有新版本时启动提示，可忽略指定版本':
-      'Notifies on launch when the app or installed sources have updates; specific versions can be ignored',
+  '有新版本时启动提示，可忽略指定版本；强制更新不受此开关影响':
+      'Notifies on launch when updates exist; specific versions can be ignored. Forced updates ignore this switch',
   '匿名使用统计': 'Anonymous usage stats',
   '启动时发送随机编号、版本号、平台和所属版本，用于统计使用人数':
       'Sends a random ID, version, platform and build on launch to count users',
@@ -1133,6 +1133,14 @@ const englishTexts = <String, String>{
   '已是最新版本': 'You\'re up to date',
   '发现新版本 {0}': 'New version {0} available',
   '当前版本 {0}。': 'Current version {0}.',
+  '当前版本 {0}，本次更新为强制更新，请下载安装后继续使用。':
+      'Current version {0}. This is a required update. Download and install it to keep using the app.',
+  '立即更新': 'Update now',
+  '已登录 · 查看账号': 'Signed in · View account',
+  '点击登录或注册': 'Tap to sign in or register',
+  '已登录 · 轻点查看账号': 'Signed in · Tap to view account',
+  '轻点登录或注册': 'Tap to sign in or register',
+  '未登录': 'Not signed in',
   '当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。':
       'Current version {0}. After choosing "Don\'t remind", you can turn update checks back on in Settings › About.',
   '不再提醒': 'Don\'t remind',

@@ -29,6 +29,8 @@ type nativeUpdate struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version,omitempty"`
 	URL       string `json:"url,omitempty"`
+	Force     bool   `json:"force,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 func nativeUpdateServers() []string {
@@ -152,7 +154,13 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 	if !strings.HasPrefix(latest.URL, prefix) {
 		return nativeUpdate{}, errors.New("更新服务器返回的发布页不属于本项目，已忽略")
 	}
-	return nativeUpdate{Available: true, Version: latest.Version, URL: latest.URL}, nil
+	return nativeUpdate{
+		Available: true,
+		Version:   latest.Version,
+		URL:       latest.URL,
+		Force:     latest.Force,
+		Note:      latest.Note,
+	}, nil
 }
 
 func (engine *nativeEngine) fetchLatest(ctx context.Context, server string) (nativeUpdate, error) {

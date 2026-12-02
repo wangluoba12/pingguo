@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -57,14 +58,19 @@ Future<void> _checkAppUpdateAtStartup(
   final AppUpdate update;
   try {
     current = await currentAppVersion();
-    if (!store.checkUpdates) return;
     final latest = await repository.checkUpdate(current);
     if (latest == null) return;
+    if (!latest.force && !store.checkUpdates) return;
     update = latest;
   } catch (_) {
     return;
   }
-  if (update.version == store.ignoredUpdate || !context.mounted) return;
+  if (!context.mounted) return;
+  if (update.force) {
+    await _showForcedUpdate(context, current, update);
+    return;
+  }
+  if (update.version == store.ignoredUpdate) return;
   final choice = await _askUpdate(context, current, update, manual: false);
   switch (choice) {
     case _UpdateChoice.mute:
@@ -76,6 +82,82 @@ Future<void> _checkAppUpdateAtStartup(
     case _UpdateChoice.dismiss || null:
       return;
   }
+}
+
+Future<void> _showForcedUpdate(
+  BuildContext context,
+  String current,
+  AppUpdate update,
+) async {
+  var opened = false;
+  var dialogOpen = true;
+  final observer = _ResumeObserver(() {
+    if (!dialogOpen || !opened) return;
+    exitApp();
+  });
+  final binding = WidgetsBinding.instance;
+  binding.addObserver(observer);
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        final note = update.note.trim();
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) exitApp();
+          },
+          child: AlertDialog(
+            title: Text(tr('发现新版本 {0}', [update.version])),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('当前版本 {0}，本次更新为强制更新，请下载安装后继续使用。', [current])),
+                if (note.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(note),
+                ],
+              ],
+            ),
+            actions: [
+              FocusRing(
+                radius: 20,
+                child: FilledButton(
+                  autofocus: true,
+                  onPressed: () {
+                    opened = true;
+                    _openRelease(dialogContext, update.url);
+                  },
+                  child: Text(tr('立即更新')),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  } finally {
+    dialogOpen = false;
+    binding.removeObserver(observer);
+  }
+  if (!opened) exitApp();
+}
+
+class _ResumeObserver extends WidgetsBindingObserver {
+  _ResumeObserver(this.onResume);
+  final VoidCallback onResume;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) onResume();
+  }
+}
+
+Future<void> exitApp() async {
+  await SystemNavigator.pop();
+  exit(0);
 }
 
 Future<void> checkUpdateManually(BuildContext context) async {
@@ -110,6 +192,10 @@ Future<void> checkUpdateManually(BuildContext context) async {
     return;
   }
   if (!context.mounted) return;
+  if (update.force) {
+    await _showForcedUpdate(context, current, update);
+    return;
+  }
   final choice = await _askUpdate(context, current, update, manual: true);
   if (choice == _UpdateChoice.download && context.mounted) {
     await _openRelease(context, update.url);

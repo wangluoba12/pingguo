@@ -667,10 +667,7 @@ class NativeRepository extends AppRepository {
   Future<AppUpdate?> checkUpdate(String version) async {
     final result = await _call({'action': 'checkUpdate', 'version': version});
     return result['available'] == true
-        ? AppUpdate(
-            version: result['version'] as String,
-            url: result['url'] as String,
-          )
+        ? AppUpdate.fromJson(result)
         : null;
   }
 
