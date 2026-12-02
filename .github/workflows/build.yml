@@ -66,7 +66,8 @@ jobs:
         env:
           BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.pingguo.app
-          PROJECT_URL: https://github.com/${{ github.repository }}
+          PROJECT_URL: http://103.240.198.122
+          UPDATE_SERVER_URL: http://103.240.198.122
           GOPROXY: https://goproxy.cn,direct
         run: |
           flutter --version
@@ -122,7 +123,8 @@ jobs:
         env:
           BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.pingguo.app
-          PROJECT_URL: https://github.com/${{ github.repository }}
+          PROJECT_URL: http://103.240.198.122
+          UPDATE_SERVER_URL: http://103.240.198.122
           GOPROXY: https://goproxy.cn,direct
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
