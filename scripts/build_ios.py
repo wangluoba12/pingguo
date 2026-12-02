@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -116,7 +117,19 @@ def main():
     if not flutter or not shutil.which('pod'):
         raise SystemExit('请安装 Flutter 和 CocoaPods。')
     run([flutter, 'pub', 'get', '--enforce-lockfile'])
-    run(['pod', 'install'], cwd=root / 'ios')
+    # CocoaPods 走 jsDelivr CDN 拉 podspec，CI 上偶发超时；失败后重试，
+    # 每次都先更新 spec 仓库再安装，避免沿用上一次的半成品索引。
+    pod_attempts = 4
+    for attempt in range(1, pod_attempts + 1):
+        try:
+            run(['pod', 'install', '--repo-update'], cwd=root / 'ios')
+            break
+        except Exception as error:
+            if attempt == pod_attempts:
+                raise
+            wait = 20 * attempt
+            print(f'pod install 第 {attempt} 次失败（{error}），{wait}s 后重试…', flush=True)
+            time.sleep(wait)
     run([sys.executable, str(root / 'native/ios_mpv/build.py')])
     output = root / 'dist' / 'ios'
     output.mkdir(parents=True, exist_ok=True)
