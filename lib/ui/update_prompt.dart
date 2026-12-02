@@ -264,10 +264,29 @@ Future<_UpdateChoice?> _askUpdate(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(tr('发现新版本 {0}', [update.version])),
-      content: Text(
-        manual
-            ? tr('当前版本 {0}。', [current])
-            : tr('当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。', [current]),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            manual
+                ? tr('当前版本 {0}。', [current])
+                : tr('当前版本 {0}。选「不再提醒」后可在设置 › 关于中重新打开检查更新。', [current]),
+          ),
+          () {
+            final note = update.note.trim();
+            if (note.isEmpty) return const SizedBox.shrink();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 12),
+                Text(tr('更新内容：')),
+                const SizedBox(height: 4),
+                Text(note),
+              ],
+            );
+          }(),
+        ],
       ),
       actions: [
         for (final (choice, label) in [
