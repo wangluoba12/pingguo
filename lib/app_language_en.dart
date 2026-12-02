@@ -1136,6 +1136,8 @@ const englishTexts = <String, String>{
   '当前版本 {0}，本次更新为强制更新，请下载安装后继续使用。':
       'Current version {0}. This is a required update. Download and install it to keep using the app.',
   '立即更新': 'Update now',
+  '公告': 'Notice',
+  '我知道了': 'Got it',
   '已登录 · 查看账号': 'Signed in · View account',
   '点击登录或注册': 'Tap to sign in or register',
   '已登录 · 轻点查看账号': 'Signed in · Tap to view account',

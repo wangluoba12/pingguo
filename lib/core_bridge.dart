@@ -10,6 +10,7 @@ import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_language.dart';
+import 'app_notice.dart';
 import 'models.dart';
 import 'danmaku_models.dart';
 import 'background_downloads.dart';
@@ -260,6 +261,7 @@ abstract class AppRepository {
     int quality = 0,
   }) => resolve(drama, episode, quality: quality);
   Future<AppUpdate?> checkUpdate(String version) async => null;
+  Future<AppNotice?> checkNotice() async => null;
   Future<void> reportUsage(String version) async {}
   Future<bool> sourceDevices(String source, {bool register = false}) async =>
       true;
@@ -669,6 +671,14 @@ class NativeRepository extends AppRepository {
     return result['available'] == true
         ? AppUpdate.fromJson(result)
         : null;
+  }
+
+  @override
+  Future<AppNotice?> checkNotice() async {
+    final result = await _call({'action': 'checkNotice'});
+    if (result['enabled'] != true) return null;
+    final notice = AppNotice.fromJson(result);
+    return notice.isEmpty ? null : notice;
   }
 
   @override

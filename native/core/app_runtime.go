@@ -511,6 +511,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.nativeCast(ctx, input)
 	case "checkUpdate":
 		return engine.checkUpdate(ctx, input.Version)
+	case "checkNotice":
+		return engine.checkNotice(ctx)
 	case "reportUsage":
 		return true, engine.reportUsage(ctx, input.Version)
 	default:

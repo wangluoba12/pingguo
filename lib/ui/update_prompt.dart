@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app_language.dart';
+import '../app_notice.dart';
 import '../app_update.dart';
 import '../core_bridge.dart';
 import '../local_store.dart';
@@ -15,6 +16,7 @@ import 'widgets/focus_ring.dart';
 
 var _backgroundStarted = false;
 var _checked = false;
+var _noticeChecked = false;
 const _manualCooldown = Duration(seconds: 30);
 DateTime? _lastManualCheck;
 AppUpdate? _lastManualUpdate;
@@ -42,9 +44,59 @@ Future<void> runStartupChecks(
 }) async {
   startBackgroundStartupTasks(context, store);
   await _checkAppUpdateAtStartup(context, store);
+  if (context.mounted) {
+    await _checkNoticeAtStartup(context);
+  }
   if (checkModules && context.mounted) {
     await checkModuleUpdatesAtStartup(context, store);
   }
+}
+
+Future<void> _checkNoticeAtStartup(BuildContext context) async {
+  if (_noticeChecked) return;
+  _noticeChecked = true;
+  final repository = AppScope.of(context).repository;
+  final AppNotice? notice;
+  try {
+    notice = await repository.checkNotice();
+  } catch (_) {
+    return;
+  }
+  if (notice == null || !notice.popup || !context.mounted) return;
+  await _showNotice(context, notice);
+}
+
+Future<void> _showNotice(BuildContext context, AppNotice notice) {
+  final Color accent = switch (notice.level) {
+    'danger' => const Color(0xFFE5484D),
+    'warn' => const Color(0xFFF5A524),
+    _ => const Color(0xFF4A7CFF),
+  };
+  final IconData icon = switch (notice.level) {
+    'danger' => Icons.error_outline_rounded,
+    'warn' => Icons.warning_amber_rounded,
+    _ => Icons.campaign_outlined,
+  };
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      icon: Icon(icon, color: accent, size: 32),
+      title: Text(notice.title.isEmpty ? tr('公告') : notice.title),
+      content: SingleChildScrollView(
+        child: Text(notice.content, style: const TextStyle(height: 1.6)),
+      ),
+      actions: [
+        FocusRing(
+          radius: 20,
+          child: FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(tr('我知道了')),
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 Future<void> _checkAppUpdateAtStartup(

@@ -25,6 +25,14 @@ var nativeProjectURL = ""
 var nativeAppVersionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+\+(\d+)$`)
 var nativeInstallIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
+type nativeNotice struct {
+	Enabled bool   `json:"enabled"`
+	Title   string `json:"title,omitempty"`
+	Content string `json:"content,omitempty"`
+	Level   string `json:"level,omitempty"`
+	Popup   bool   `json:"popup,omitempty"`
+}
+
 type nativeUpdate struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version,omitempty"`
@@ -161,6 +169,44 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 		Force:     latest.Force,
 		Note:      latest.Note,
 	}, nil
+}
+
+func (engine *nativeEngine) checkNotice(ctx context.Context) (nativeNotice, error) {
+	servers := nativeUpdateServers()
+	if len(servers) == 0 {
+		return nativeNotice{}, errors.New("这个安装包没有配置服务器，无法获取公告")
+	}
+	var notice nativeNotice
+	var err error
+	for _, server := range servers {
+		if notice, err = engine.fetchNotice(ctx, server); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	if err != nil {
+		return nativeNotice{}, fmt.Errorf("公告请求失败：%w", err)
+	}
+	if !notice.Enabled {
+		return nativeNotice{}, nil
+	}
+	return notice, nil
+}
+
+func (engine *nativeEngine) fetchNotice(ctx context.Context, server string) (nativeNotice, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server+"/v1/notice", nil)
+	if err != nil {
+		return nativeNotice{}, err
+	}
+	response, err := engine.downloader.client.Do(request)
+	if err != nil {
+		return nativeNotice{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nativeNotice{}, fmt.Errorf("获取公告失败：HTTP %d", response.StatusCode)
+	}
+	var notice nativeNotice
+	return notice, json.NewDecoder(io.LimitReader(response.Body, 16384)).Decode(&notice)
 }
 
 func (engine *nativeEngine) fetchLatest(ctx context.Context, server string) (nativeUpdate, error) {
