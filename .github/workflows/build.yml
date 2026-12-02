@@ -52,6 +52,7 @@ jobs:
           GOPROXY: https://goproxy.cn,direct
         run: |
           flutter --version
+          flutter pub get
           python3 scripts/build_android.py --abi arm64-v8a
 
       - name: Collect artifacts
@@ -108,6 +109,7 @@ jobs:
           LC_ALL: en_US.UTF-8
         run: |
           flutter --version
+          flutter pub get
           python3 scripts/build_ios.py
 
       - name: Collect artifacts
