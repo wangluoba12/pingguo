@@ -61,6 +61,7 @@ type ModuleManifest struct {
 	Capabilities      []string `json:"capabilities"`
 	Adult             *bool    `json:"adult"`
 	AllowEmptyCatalog bool     `json:"allowEmptyCatalog"`
+	Hidden            bool     `json:"hidden"`
 
 	Group              string   `json:"group"`
 	GroupName          string   `json:"groupName"`

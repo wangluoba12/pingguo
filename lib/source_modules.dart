@@ -9,6 +9,7 @@ class SourceModule {
     this.hosts = const [],
     this.capabilities = const [],
     this.adult = false,
+    this.hidden = false,
     this.installed = false,
     this.previous = '',
     this.token = '',
@@ -24,6 +25,7 @@ class SourceModule {
         .whereType<String>()
         .toList(),
     adult: json['adult'] == true,
+    hidden: json['hidden'] == true,
     installed: json['installed'] == true,
     previous: json['previous'] as String? ?? '',
     token: json['token'] as String? ?? '',
@@ -36,6 +38,7 @@ class SourceModule {
   final List<String> hosts;
   final List<String> capabilities;
   final bool adult;
+  final bool hidden;
   final bool installed;
   final String previous;
   final String token;

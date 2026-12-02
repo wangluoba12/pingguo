@@ -58,7 +58,8 @@ Map<String, String> _missingSources(
 }
 
 List<SourceModule> _arranged(List<SourceModule> modules, List<String> order) {
-  final byId = {for (final module in modules) module.id: module};
+  final visible = [for (final module in modules) if (!module.hidden) module];
+  final byId = {for (final module in visible) module.id: module};
   return [for (final id in order) ?byId.remove(id), ...byId.values];
 }
 
