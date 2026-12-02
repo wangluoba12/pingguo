@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'app_language.dart';
 
-const hongguoSourceId = 'hongguo';
+const hongguoSourceId = 'maccms';
 
 bool validSourceId(String id) => RegExp(r'^[a-z0-9_-]{1,64}$').hasMatch(id);
 
@@ -184,7 +184,7 @@ class Drama {
 
   factory Drama.fromJson(Map<String, dynamic> json) => Drama(
     id: json['id'] as String? ?? '',
-    source: json['source'] as String? ?? 'hongguo',
+    source: json['source'] as String? ?? 'maccms',
     sourceId: json['sourceId'] as String? ?? '',
     title: json['title'] as String? ?? '短剧',
     description: json['description'] as String? ?? '',

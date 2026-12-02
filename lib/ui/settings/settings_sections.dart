@@ -95,18 +95,7 @@ Map<TelevisionDecoder, String> get _androidDecoders => {
   TelevisionDecoder.hardwareDirect: tr('硬解（直通）'),
 };
 List<List<(String, String)>> get _links => [
-  [
-    (tr('GitHub · 重建版'), const String.fromEnvironment('PROJECT_URL')),
-    (tr('GitHub · 原作者'), 'https://github.com/fish2018'),
-  ],
-  [
-    (tr('Telegram · 交流群组'), const String.fromEnvironment('TELEGRAM_GROUP_URL')),
-    (
-      tr('Telegram · 更新频道'),
-      const String.fromEnvironment('TELEGRAM_CHANNEL_URL'),
-    ),
-  ],
-  [(tr('感谢赞助 · mnyyds'), 'https://github.com/mnyyds')],
+  [(tr('项目主页'), const String.fromEnvironment('PROJECT_URL'))],
 ];
 
 class SettingsSection extends StatelessWidget {

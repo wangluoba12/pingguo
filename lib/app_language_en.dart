@@ -2,7 +2,7 @@ const englishTexts = <String, String>{
   '无法初始化 ExoPlayer': 'Unable to initialize ExoPlayer',
   'ExoPlayer 初始化失败: {0}': 'ExoPlayer failed to initialize: {0}',
   '播放出错': 'Playback error',
-  '小果影视': 'Xiaoguo Video',
+  '苹果': 'Pingguo',
   '无法创建文件': 'Unable to create file',
   '无法申请存储权限': 'Unable to request storage permission',
   '导出失败': 'Export failed',
@@ -889,11 +889,7 @@ const englishTexts = <String, String>{
   '默认': 'Default',
   '硬解（兼容）': 'Hardware (compatible)',
   '硬解（直通）': 'Hardware (passthrough)',
-  'GitHub · 重建版': 'GitHub · Rebuild',
-  'GitHub · 原作者': 'GitHub · Original author',
-  'Telegram · 交流群组': 'Telegram · Group',
-  'Telegram · 更新频道': 'Telegram · Updates channel',
-  '感谢赞助 · mnyyds': 'Thanks to sponsor · mnyyds',
+  '项目主页': 'Project page',
   '无法读取网络与下载设置': 'Can\'t read network and download settings',
   '显示弹幕': 'Show danmaku',
   '与播放页的弹幕开关同步': 'Synced with the danmaku switch on the player',
@@ -1087,12 +1083,12 @@ const englishTexts = <String, String>{
   '展开侧栏': 'Expand sidebar',
   '{0} 是开源软件，框架与模块商店中的站源模块代码公开，仅供个人学习与技术研究，**不收费，不提供任何付费服务**。':
       '{0} is open-source software. The framework and the source module code in the module store are public, for personal learning and technical research only. **It is free and offers no paid services.**',
-  '{0} 与红果短剧及其他各站源的运营方**无任何关联**，未获得其授权或认可；文中提到的名称和商标归各自权利人所有。':
-      '{0} is **not affiliated in any way** with Hongguo Short Drama or the operators of any other source, and is not authorized or endorsed by them; names and trademarks mentioned belong to their respective owners.',
+  '{0} 与苹果CMS及其他各站源的运营方**无任何关联**，未获得其授权或认可；文中提到的名称和商标归各自权利人所有。':
+      '{0} is **not affiliated in any way** with Maccms or the operators of any other source, and is not authorized or endorsed by them; names and trademarks mentioned belong to their respective owners.',
   '{0} 本身**不存储、不上传、不分发任何影视内容**，所有内容均来自第三方站点，版权归原权利人所有；应用不解除源站 VIP 或其他授权限制。':
       '{0} itself **does not store, upload or distribute any video content**. All content comes from third-party sites and copyright belongs to the original owners; the app does not bypass VIP or other authorization restrictions of the sources.',
-  '除内置的红果外，站源以模块形式由你自行安装，模块会访问安装时列出的第三方站点；**从文件或地址安装的模块未经模块商店收录，请只安装可信来源的模块，由此产生的后果由你自行承担**。':
-      'Apart from the built-in Hongguo, sources are modules you install yourself, and they access the third-party sites listed at installation. **Modules installed from a file or URL are not listed in the module store. Only install modules from trusted sources; you bear any consequences.**',
+  '除内置的苹果CMS外，站源以模块形式由你自行安装，模块会访问安装时列出的第三方站点；**从文件或地址安装的模块未经模块商店收录，请只安装可信来源的模块，由此产生的后果由你自行承担**。':
+      'Apart from the built-in Maccms, sources are modules you install yourself, and they access the third-party sites listed at installation. **Modules installed from a file or URL are not listed in the module store. Only install modules from trusted sources; you bear any consequences.**',
   '通过本应用观看或下载的内容仅供试看和个人学习交流，**请于下载后 24 小时内删除**；如喜欢相关作品，请支持正版。':
       'Content watched or downloaded through this app is for preview and personal learning only. **Delete downloads within 24 hours.** If you like a work, please support the official release.',
   '**不得在任何公开平台（如社交媒体、短视频平台、论坛、公开群组等）宣传、分享本应用及其安装包、下载链接或通过本应用获取的内容**。':
