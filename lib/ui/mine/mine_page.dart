@@ -66,8 +66,15 @@ class MinePage extends StatelessWidget {
     ),
   );
 
-  Widget _userCard(BuildContext context) =>
-      _UserCard(store: store, onTap: () => openUsers(context, store));
+  Widget _userCard(BuildContext context) {
+    final account = AppScope.of(context).account;
+    return _UserCard(
+      store: store,
+      onTap: account == null
+          ? () => openUsers(context, store)
+          : () => _openAccount(context),
+    );
+  }
 
   void _openModules(BuildContext context) =>
       openPage<void>(context, (_) => ModulesPage(store: store));
@@ -82,19 +89,10 @@ class MinePage extends StatelessWidget {
   }
 
   Widget _entries(BuildContext context) {
-    final account = AppScope.of(context).account;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        if (account != null)
-          _Entry(
-            icon: Icons.account_circle_outlined,
-            title: account.loggedIn
-                ? tr('账号 · {0}', [account.user!.displayName])
-                : tr('账号登录'),
-            onTap: () => _openAccount(context),
-          ),
         if (store.canDownload)
           _Entry(
             icon: Icons.download_rounded,
@@ -253,6 +251,7 @@ class MinePage extends StatelessWidget {
       televisionInset,
       27,
     );
+    final account = AppScope.of(context).account;
     final history = store.history;
     final recent = history.take(columns - 1).toList();
     return LayoutBuilder(
@@ -318,22 +317,17 @@ class MinePage extends StatelessWidget {
                         icon: Icons.person_rounded,
                         primary: true,
                         focusNode: recent.isEmpty ? entryFocus : null,
-                        title: store.profile.name,
-                        subtitle: tr('{0} · 切换用户', [
-                          store.profile.admin ? tr('管理员') : tr('普通用户'),
-                        ]),
-                        onTap: () => openUsers(context, store),
+                        title: account?.loggedIn == true
+                            ? account!.user!.displayName
+                            : tr('未登录'),
+                        subtitle: account?.loggedIn == true
+                            ? tr('已登录 · 查看账号')
+                            : tr('点击登录或注册'),
+                        onTap: account == null
+                            ? () => openUsers(context, store)
+                            : () => _openAccount(context),
                       ),
                     ),
-                    if (store.profile.admin)
-                      Expanded(
-                        child: _TelevisionEntry(
-                          icon: Icons.extension_outlined,
-                          title: tr('模块'),
-                          subtitle: tr('安装与管理站源模块'),
-                          onTap: () => _openModules(context),
-                        ),
-                      ),
                     Expanded(
                       child: _TelevisionEntry(
                         icon: Icons.settings_outlined,
@@ -412,7 +406,10 @@ class _UserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final profile = store.profile;
+    final account = AppScope.of(context).account;
+    final loggedIn = account?.loggedIn == true;
+    final title = loggedIn ? account!.user!.displayName : tr('未登录');
+    final subtitle = loggedIn ? tr('已登录 · 轻点查看账号') : tr('轻点登录或注册');
     return FocusRing(
       radius: 20,
       child: Material(
@@ -445,7 +442,7 @@ class _UserCard extends StatelessWidget {
                     spacing: 2,
                     children: [
                       Text(
-                        profile.name,
+                        title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -454,9 +451,7 @@ class _UserCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        tr('{0} · 轻点切换用户', [
-                          profile.admin ? tr('管理员') : tr('普通用户'),
-                        ]),
+                        subtitle,
                         style: TextStyle(
                           fontSize: 13,
                           color: colors.onSurfaceVariant,
