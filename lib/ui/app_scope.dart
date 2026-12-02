@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../account_store.dart';
 import '../core_bridge.dart';
 import '../webdav_sync.dart';
 
@@ -20,6 +21,7 @@ class AppScope extends InheritedWidget {
     super.key,
     required this.repository,
     this.webDavSync,
+    this.account,
     this.formFactor,
     this.systemColorAvailable = false,
     this.version = '',
@@ -27,6 +29,7 @@ class AppScope extends InheritedWidget {
   });
   final AppRepository repository;
   final WebDavSyncController? webDavSync;
+  final AccountStore? account;
   final FormFactor? formFactor;
   final bool systemColorAvailable;
   final String version;
@@ -49,6 +52,7 @@ class AppScope extends InheritedWidget {
   bool updateShouldNotify(AppScope oldWidget) =>
       repository != oldWidget.repository ||
       webDavSync != oldWidget.webDavSync ||
+      account != oldWidget.account ||
       formFactor != oldWidget.formFactor ||
       systemColorAvailable != oldWidget.systemColorAvailable ||
       version != oldWidget.version;

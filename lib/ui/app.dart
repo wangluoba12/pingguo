@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../app_build.dart';
+import '../account_store.dart';
 import '../app_device.dart';
 import '../app_language.dart';
 import '../background_downloads.dart';
@@ -32,6 +33,7 @@ class DuanjuApp extends StatefulWidget {
     super.key,
     required this.repository,
     this.store,
+    this.account,
     this.bootstrapError,
     this.onRetry,
     this.television = false,
@@ -39,6 +41,7 @@ class DuanjuApp extends StatefulWidget {
   });
   final AppRepository repository;
   final LocalStore? store;
+  final AccountStore? account;
   final String? bootstrapError;
   final VoidCallback? onRetry;
   final bool television;
@@ -405,6 +408,7 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
             child: AppScope(
               repository: widget.repository,
               webDavSync: _webDavSync,
+              account: widget.account,
               formFactor: formFactor,
               systemColorAvailable: _systemColor != null,
               version: widget.version,

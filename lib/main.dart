@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'app_device.dart';
+import 'account_store.dart';
 import 'boss_key.dart';
 import 'core_bridge.dart';
 import 'diary_service.dart';
@@ -91,6 +92,7 @@ class _AppBootstrapState extends State<AppBootstrap>
     with WidgetsBindingObserver {
   final repository = NativeRepository();
   LocalStore? store;
+  AccountStore? account;
   Object? error;
   late AppDevice device = widget.device;
 
@@ -146,9 +148,11 @@ class _AppBootstrapState extends State<AppBootstrap>
         preferences,
         LocalFiles(Directory(path.join(support.path, 'store'))),
       );
+      final accountStore = await AccountStore.open(preferences);
       if (!mounted) return;
       setState(() {
         store = local;
+        account = accountStore;
         repository.access = local;
       });
     } catch (failure) {
@@ -160,6 +164,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   Widget build(BuildContext context) => DuanjuApp(
     repository: repository,
     store: store,
+    account: account,
     bootstrapError: error?.toString(),
     onRetry: _initialize,
     television: device.television,

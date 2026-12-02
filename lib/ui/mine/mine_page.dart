@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
+import '../../account_store.dart';
 import '../../download_converter.dart';
 import '../../merge_queue.dart';
 import '../../download_overview.dart';
@@ -18,6 +19,7 @@ import '../widgets/drama_tile.dart';
 import '../widgets/focus_ring.dart';
 import '../widgets/page_header.dart';
 import '../widgets/group_card.dart';
+import 'account_page.dart';
 
 class MinePage extends StatelessWidget {
   const MinePage({
@@ -73,29 +75,46 @@ class MinePage extends StatelessWidget {
   void _openSettings(BuildContext context) =>
       openPage<void>(context, (_) => SettingsPage(store: store));
 
-  Widget _entries(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 12,
-    children: [
-      if (store.canDownload)
+  void _openAccount(BuildContext context) {
+    final account = AppScope.of(context).account;
+    if (account == null) return;
+    openPage<void>(context, (_) => AccountPage(account: account));
+  }
+
+  Widget _entries(BuildContext context) {
+    final account = AppScope.of(context).account;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        if (account != null)
+          _Entry(
+            icon: Icons.account_circle_outlined,
+            title: account.loggedIn
+                ? tr('账号 · {0}', [account.user!.displayName])
+                : tr('账号登录'),
+            onTap: () => _openAccount(context),
+          ),
+        if (store.canDownload)
+          _Entry(
+            icon: Icons.download_rounded,
+            title: tr('下载'),
+            onTap: () => _openDownloads(context),
+          ),
+        if (store.profile.admin)
+          _Entry(
+            icon: Icons.extension_outlined,
+            title: tr('模块'),
+            onTap: () => _openModules(context),
+          ),
         _Entry(
-          icon: Icons.download_rounded,
-          title: tr('下载'),
-          onTap: () => _openDownloads(context),
+          icon: Icons.settings_outlined,
+          title: tr('设置'),
+          onTap: () => _openSettings(context),
         ),
-      if (store.profile.admin)
-        _Entry(
-          icon: Icons.extension_outlined,
-          title: tr('模块'),
-          onTap: () => _openModules(context),
-        ),
-      _Entry(
-        icon: Icons.settings_outlined,
-        title: tr('设置'),
-        onTap: () => _openSettings(context),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 
   Widget _poster(
     BuildContext context,
