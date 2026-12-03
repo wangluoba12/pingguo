@@ -24,6 +24,7 @@ import '../widgets/page_header.dart';
 import '../widgets/pull_refresh.dart';
 import '../widgets/source_bar.dart';
 import '../widgets/status_view.dart';
+import 'explore_filters.dart';
 import 'explore_hero.dart';
 import 'source_actions.dart';
 
@@ -274,6 +275,14 @@ class ExplorePageState extends State<ExplorePage> {
                   ),
                 ),
               if (!television || explore.feed!.items.isEmpty) tabs,
+              if (explore.supportsFilter &&
+                  !explore.recommending &&
+                  !explore.tab.id.startsWith('app:'))
+                ExploreFilters(
+                  year: explore.filterYear,
+                  isend: explore.filterIsend,
+                  onChanged: explore.setFilter,
+                ),
               Expanded(
                 child: _paged
                     ? _pagerView(explore, inset, tabs)

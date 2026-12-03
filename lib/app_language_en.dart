@@ -1367,4 +1367,6 @@ const englishTexts = <String, String>{
       'About 30 MB; how long it takes depends on your network. Translation turns on automatically when it finishes, so you can close this window.',
   '已用时 {0}': '{0} elapsed',
   '后台下载': 'Run in background',
+  '完结': 'Completed',
+  '连载': 'Ongoing',
 };

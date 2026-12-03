@@ -27,12 +27,35 @@ class ExploreFeed extends ChangeNotifier {
   DramaFeed? _feed;
   final _feeds = <String, DramaFeed>{};
   final _rankings = <String, Map<String, int>>{};
+  String _filterYear = '';
+  String _filterIsend = '';
   bool _disposed = false;
 
   SourceSite? get source => _catalog?.source;
   DramaFeed? get feed => _feed;
   CatalogCategory get tab => _tab;
   bool get recommending => _tab.id == recommendTab.id;
+  bool get supportsFilter => source?.id == hongguoSourceId;
+  String get filterYear => _filterYear;
+  String get filterIsend => _filterIsend;
+
+  String _effectiveCategoryId(CatalogCategory tab) {
+    if (!supportsFilter) return tab.id;
+    if (_filterYear.isEmpty && _filterIsend.isEmpty) return tab.id;
+    if (tab.id.startsWith('app:')) return tab.id;
+    return '${tab.id}:$_filterYear:$_filterIsend';
+  }
+
+  void setFilter({required String year, required String isend}) {
+    if (_filterYear == year && _filterIsend == isend) return;
+    final oldId = _effectiveCategoryId(_tab);
+    _filterYear = year;
+    _filterIsend = isend;
+    final tab = _tab;
+    _feeds.remove(oldId)?.dispose();
+    _feed = _create(tab);
+    _notify();
+  }
 
   List<CatalogCategory> get tabs {
     final catalog = _catalog;
@@ -51,7 +74,8 @@ class ExploreFeed extends ChangeNotifier {
   Drama? get featured => featuredIn(_tab);
   List<Drama> get items => itemsIn(_tab);
 
-  DramaFeed feedOf(CatalogCategory tab) => _feeds[tab.id] ?? _create(tab);
+  DramaFeed feedOf(CatalogCategory tab) =>
+      _feeds[_effectiveCategoryId(tab)] ?? _create(tab);
 
   int? rankIn(CatalogCategory tab, Drama drama) => _rankings[tab.id]?[drama.id];
 
@@ -70,7 +94,7 @@ class ExploreFeed extends ChangeNotifier {
       : null;
 
   List<Drama> itemsIn(CatalogCategory tab) {
-    final items = _feeds[tab.id]?.items ?? const <Drama>[];
+    final items = _feeds[_effectiveCategoryId(tab)]?.items ?? const <Drama>[];
     return featuredIn(tab) == null ? items : items.skip(1).toList();
   }
 
@@ -118,8 +142,10 @@ class ExploreFeed extends ChangeNotifier {
 
   void _select(CatalogCategory tab) {
     if (recommending) unawaited(repository.cancelRecommendations());
+    _filterYear = '';
+    _filterIsend = '';
     _tab = tab;
-    final kept = _feeds[tab.id];
+    final kept = _feeds[_effectiveCategoryId(tab)];
     final feed = _feed = kept ?? _create(tab);
     if (feed.items.isEmpty && !feed.loading) unawaited(feed.reload());
     _prefetch();
@@ -132,7 +158,11 @@ class ExploreFeed extends ChangeNotifier {
         .where((board) => rankingTab(board).id == tab.id)
         .firstOrNull;
     final ranks = _rankings[tab.id] = <String, int>{};
-    final feed = _feeds[tab.id] = tab.id == recommendTab.id
+    final effectiveId = _effectiveCategoryId(tab);
+    final effectiveTab = effectiveId == tab.id
+        ? tab
+        : CatalogCategory(effectiveId, tab.name);
+    final feed = _feeds[effectiveId] = tab.id == recommendTab.id
         ? DramaFeed(
             cumulative: true,
             load: (page, force) =>
@@ -144,9 +174,9 @@ class ExploreFeed extends ChangeNotifier {
                 _saved(_ranking(catalog, board, ranks, page, force)),
           )
         : DramaFeed(
-            cached: () => catalog.cached(tab),
+            cached: () => catalog.cached(effectiveTab),
             load: (page, force) => _saved(
-              catalog.fetch(tab, page: page, lane: _lane(tab), force: force),
+              catalog.fetch(effectiveTab, page: page, lane: _lane(tab), force: force),
             ),
           );
     unawaited(feed.reload());
@@ -182,7 +212,7 @@ class ExploreFeed extends ChangeNotifier {
     for (final neighbor in [index - 1, index + 1]) {
       if (neighbor < 0 || neighbor >= tabs.length) continue;
       final tab = tabs[neighbor];
-      if (_feeds.containsKey(tab.id)) continue;
+      if (_feeds.containsKey(_effectiveCategoryId(tab))) continue;
       _create(tab);
     }
   }
