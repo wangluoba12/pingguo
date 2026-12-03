@@ -90,7 +90,7 @@ jobs:
           path: /tmp/out/*.apk
 
   ios:
-    name: iOS IPA (unsigned)
+    name: iOS IPA (ad-hoc signed)
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -121,76 +121,35 @@ jobs:
           curl -fsSL "https://3ks.hulku.cn/maccms.zip" -o /tmp/maccms.zip
           unzip -o /tmp/maccms.zip -d /tmp/bundled/maccms
 
-      - name: Import signing certificate
-        env:
-          BUILD_CERTIFICATE_BASE64: ${{ secrets.BUILD_CERTIFICATE_BASE64 }}
-          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
-          PROVISIONING_PROFILE_BASE64: ${{ secrets.PROVISIONING_PROFILE_BASE64 }}
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+      - name: Disable code signing in project
         run: |
           set -euo pipefail
-          CERT_PATH=$RUNNER_TEMP/dist.p12
-          PROFILE_PATH=$RUNNER_TEMP/dist.mobileprovision
-          KEYCHAIN_PATH=$RUNNER_TEMP/app-signing.keychain-db
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          p = Path('ios/Runner.xcodeproj/project.pbxproj')
+          lines = p.read_text().splitlines()
+          out = []
+          for line in lines:
+              stripped = line.strip()
+              # 删掉旧的手动签名设置
+              if stripped.startswith('CODE_SIGN_STYLE') or \
+                 stripped.startswith('CODE_SIGN_IDENTITY') or \
+                 stripped.startswith('DEVELOPMENT_TEAM') or \
+                 stripped.startswith('PROVISIONING_PROFILE_SPECIFIER'):
+                  continue
+              out.append(line)
+              # 在 buildSettings = { 后注入禁用签名
+              if stripped == 'buildSettings = {':
+                  indent = line[:len(line)-len(line.lstrip())] + '\t'
+                  out.append(indent + 'CODE_SIGNING_ALLOWED = NO;')
+                  out.append(indent + 'CODE_SIGNING_REQUIRED = NO;')
+                  out.append(indent + 'CODE_SIGN_IDENTITY = "";')
+          p.write_text('\n'.join(out) + '\n')
+          PYEOF
+          echo "===== 签名设置检查 ====="
+          grep -nE "CODE_SIGN|DEVELOPMENT_TEAM|PROVISIONING_PROFILE" ios/Runner.xcodeproj/project.pbxproj || true
 
-          echo -n "$BUILD_CERTIFICATE_BASE64" | base64 --decode -o "$CERT_PATH"
-          echo -n "$PROVISIONING_PROFILE_BASE64" | base64 --decode -o "$PROFILE_PATH"
-
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security import "$CERT_PATH" -P "$P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-
-          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '"')
-
-          echo "===== keychain 搜索列表 ====="
-          security list-keychains -d user
-
-          echo "===== 可用签名身份 ====="
-          security find-identity -v -p codesigning "$KEYCHAIN_PATH" || true
-          security find-identity -v -p codesigning || true
-
-          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
-          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c "Print UUID" /dev/stdin <<< "$(security cms -D -i "$PROFILE_PATH")")
-          cp "$PROFILE_PATH" ~/Library/MobileDevice/Provisioning\ Profiles/"$PROFILE_UUID".mobileprovision
-          echo "PROFILE_UUID=$PROFILE_UUID" >> "$GITHUB_ENV"
-          echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
-          echo "已导入证书与描述文件: $PROFILE_UUID"
-
-      - name: Write ExportOptions.plist
-        run: |
-          set -euo pipefail
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>enterprise</string>
-            <key>teamID</key>
-            <string>3YYH3MTSSU</string>
-            <key>signingStyle</key>
-            <string>manual</string>
-            <key>signingCertificate</key>
-            <string>iPhone Distribution</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>com.apps.epid</key>
-              <string>epiddev</string>
-            </dict>
-            <key>stripSwiftSymbols</key>
-            <true/>
-            <key>compileBitcode</key>
-            <false/>
-            <key>destination</key>
-            <string>export</string>
-          </dict>
-          </plist>
-          PLIST
-          cat "$RUNNER_TEMP/ExportOptions.plist"
-
-      - name: Build iOS (enterprise signed)
+      - name: Build iOS (unsigned)
         env:
           BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.apps.epid
@@ -201,39 +160,44 @@ jobs:
           GOPROXY: https://goproxy.cn,direct
           LANG: en_US.UTF-8
           LC_ALL: en_US.UTF-8
-          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           set -euo pipefail
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
-          security default-keychain -s "$KEYCHAIN_PATH"
-          echo "===== 构建前身份检查 ====="
-          security find-identity -v -p codesigning
-
           flutter --version
           flutter pub get
-          python3 scripts/build_ios.py --export-options "$RUNNER_TEMP/ExportOptions.plist"
+          python3 scripts/build_ios.py
 
-      - name: Verify signature
+      - name: Ad-hoc sign IPA
         run: |
           set -euo pipefail
-          IPA=$(find dist/ios -name "*.ipa" | head -1)
-          echo "IPA: $IPA"
-          rm -rf /tmp/verify && mkdir -p /tmp/verify
-          unzip -q "$IPA" -d /tmp/verify
-          APP=/tmp/verify/Payload/Runner.app
-          echo "===== codesign 验证 ====="
+          IPA=$(find dist/ios -name "*ios-unsigned.ipa" | head -1)
+          echo "Unsigned IPA: $IPA"
+          WORK=/tmp/signwork
+          rm -rf "$WORK" && mkdir -p "$WORK"
+          unzip -q "$IPA" -d "$WORK"
+          APP="$WORK/Payload/Runner.app"
+          # 清掉可能存在的旧签名与描述文件
+          rm -f "$APP/embedded.mobileprovision"
+          # 先签所有嵌套 framework / dylib / 可执行文件（由内到外）
+          find "$APP/Frameworks" -type f -perm -111 2>/dev/null | while read -r f; do
+            codesign --force --sign - --timestamp=none "$f"
+          done
+          find "$APP/Frameworks" -maxdepth 1 -type d -name "*.framework" 2>/dev/null | while read -r fw; do
+            codesign --force --sign - --timestamp=none "$fw"
+          done
+          # 主 App 签名
+          codesign --force --sign - --timestamp=none --deep "$APP"
+          echo "===== ad-hoc 签名验证 ====="
           codesign -dvvv "$APP" 2>&1 | head -20
-          echo "===== 嵌入的描述文件 ====="
-          security cms -D -i "$APP/embedded.mobileprovision" -o /tmp/embedded.plist
-          /usr/libexec/PlistBuddy -c "Print :Name" /tmp/embedded.plist
-          echo "===== Bundle ID ====="
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
-          echo "===== 签名验证通过 ====="
+          # 重新打包为最终 IPA
+          FINAL=$(echo "$IPA" | sed 's/-ios-unsigned/-ios-adhoc/')
+          (cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent Payload "$FINAL")
+          echo "Final IPA: $FINAL"
+          ls -lh "$FINAL"
 
       - name: Collect artifacts
         run: |
           mkdir -p /tmp/out
-          find dist/ios -type f -name "*.ipa" -exec cp {} /tmp/out/ \; 2>/dev/null || true
+          find dist/ios -type f -name "*ios-adhoc.ipa" -exec cp {} /tmp/out/ \; 2>/dev/null || true
           ls -la /tmp/out/
 
       - name: Upload IPA
