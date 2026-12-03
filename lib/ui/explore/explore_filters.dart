@@ -31,7 +31,6 @@ class ExploreFilters extends StatelessWidget {
   final void Function({required String year, required String isend}) onChanged;
 
   Widget _chip({
-    required String id,
     required String label,
     required bool selected,
     required VoidCallback onTap,
@@ -60,7 +59,6 @@ class ExploreFilters extends StatelessWidget {
             children: [
               for (final entry in yearFilters.entries)
                 _chip(
-                  id: entry.key,
                   label: tr(entry.value),
                   selected: year == entry.key,
                   onTap: () => onChanged(year: entry.key, isend: isend),
@@ -76,7 +74,6 @@ class ExploreFilters extends StatelessWidget {
             children: [
               for (final entry in isendFilters.entries)
                 _chip(
-                  id: entry.key,
                   label: tr(entry.value),
                   selected: isend == entry.key,
                   onTap: () => onChanged(year: year, isend: entry.key),
