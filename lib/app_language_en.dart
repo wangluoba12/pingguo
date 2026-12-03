@@ -1372,8 +1372,6 @@ const englishTexts = <String, String>{
   '筛选': 'Filter',
   '地区': 'Region',
   '年份': 'Year',
-  '全部': 'All',
-  '更早': 'Earlier',
   '内陆': 'Mainland',
   '韩国': 'Korea',
   '香港': 'Hong Kong',
