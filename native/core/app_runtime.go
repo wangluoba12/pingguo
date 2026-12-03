@@ -513,6 +513,8 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.checkUpdate(ctx, input.Version)
 	case "checkNotice":
 		return engine.checkNotice(ctx)
+	case "checkAppConfig":
+		return engine.checkAppConfig(ctx)
 	case "reportUsage":
 		return true, engine.reportUsage(ctx, input.Version)
 	default:

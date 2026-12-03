@@ -43,12 +43,22 @@ Future<void> runStartupChecks(
   bool checkModules = true,
 }) async {
   startBackgroundStartupTasks(context, store);
+  // 先拉取服务端配置（播放是否需登录），保证用户操作前已生效。
+  await _loadServerConfig(context, store);
   await _checkAppUpdateAtStartup(context, store);
   if (context.mounted) {
     await _checkNoticeAtStartup(context);
   }
   if (checkModules && context.mounted) {
     await checkModuleUpdatesAtStartup(context, store);
+  }
+}
+
+Future<void> _loadServerConfig(BuildContext context, LocalStore store) async {
+  final repository = AppScope.of(context).repository;
+  final requireLogin = await repository.checkPlayRequireLogin();
+  if (requireLogin != null) {
+    await store.setPlayRequireLogin(requireLogin);
   }
 }
 

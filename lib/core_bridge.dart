@@ -262,6 +262,7 @@ abstract class AppRepository {
   }) => resolve(drama, episode, quality: quality);
   Future<AppUpdate?> checkUpdate(String version) async => null;
   Future<AppNotice?> checkNotice() async => null;
+  Future<bool?> checkPlayRequireLogin() async => null;
   Future<void> reportUsage(String version) async {}
   Future<bool> sourceDevices(String source, {bool register = false}) async =>
       true;
@@ -679,6 +680,16 @@ class NativeRepository extends AppRepository {
     if (result['enabled'] != true) return null;
     final notice = AppNotice.fromJson(result);
     return notice.isEmpty ? null : notice;
+  }
+
+  @override
+  Future<bool?> checkPlayRequireLogin() async {
+    try {
+      final result = await _call({'action': 'checkAppConfig'});
+      return result['play_require_login'] as bool?;
+    } catch (_) {
+      return null;
+    }
   }
 
   @override

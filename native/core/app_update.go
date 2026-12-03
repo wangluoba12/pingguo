@@ -33,6 +33,10 @@ type nativeNotice struct {
 	Popup   bool   `json:"popup,omitempty"`
 }
 
+type nativeAppConfig struct {
+	PlayRequireLogin bool `json:"play_require_login"`
+}
+
 type nativeUpdate struct {
 	Available bool   `json:"available"`
 	Version   string `json:"version,omitempty"`
@@ -173,6 +177,38 @@ func (engine *nativeEngine) checkUpdate(ctx context.Context, version string) (na
 		Force:     latest.Force,
 		Note:      latest.Note,
 	}, nil
+}
+
+func (engine *nativeEngine) checkAppConfig(ctx context.Context) (nativeAppConfig, error) {
+	servers := nativeUpdateServers()
+	if len(servers) == 0 {
+		return nativeAppConfig{}, errors.New("没有配置服务器")
+	}
+	var cfg nativeAppConfig
+	var err error
+	for _, server := range servers {
+		if cfg, err = engine.fetchAppConfig(ctx, server); err == nil || ctx.Err() != nil {
+			break
+		}
+	}
+	return cfg, err
+}
+
+func (engine *nativeEngine) fetchAppConfig(ctx context.Context, server string) (nativeAppConfig, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, server+"/v1/config", nil)
+	if err != nil {
+		return nativeAppConfig{}, err
+	}
+	response, err := engine.downloader.client.Do(request)
+	if err != nil {
+		return nativeAppConfig{}, err
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		return nativeAppConfig{}, fmt.Errorf("获取配置失败：HTTP %d", response.StatusCode)
+	}
+	var cfg nativeAppConfig
+	return cfg, json.NewDecoder(io.LimitReader(response.Body, 16384)).Decode(&cfg)
 }
 
 func (engine *nativeEngine) checkNotice(ctx context.Context) (nativeNotice, error) {

@@ -732,13 +732,6 @@ class SettingsSection extends StatelessWidget {
                 saveSetting(context, () => store.setCheckUpdates(value)),
           ),
           SwitchTile(
-            title: tr('播放需登录'),
-            subtitle: tr('开启后必须登录账号才能播放视频'),
-            value: store.playRequireLogin,
-            onChanged: (value) =>
-                saveSetting(context, () => store.setPlayRequireLogin(value)),
-          ),
-          SwitchTile(
             title: tr('匿名使用统计'),
             subtitle: tr('启动时发送随机编号、版本号、平台和所属版本，用于统计使用人数'),
             value: store.shareUsage,
