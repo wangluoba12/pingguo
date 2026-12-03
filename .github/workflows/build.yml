@@ -188,8 +188,8 @@ jobs:
           codesign --force --sign - --timestamp=none --deep "$APP"
           echo "===== ad-hoc 签名验证 ====="
           codesign -dvvv "$APP" 2>&1 | head -20
-          # 重新打包为最终 IPA
-          FINAL=$(echo "$IPA" | sed 's/-ios-unsigned/-ios-adhoc/')
+          # 重新打包为最终 IPA（用绝对路径，避免 ditto 的 cd 改变相对路径基准）
+          FINAL=$(cd "$(dirname "$IPA")" && pwd)/$(basename "$IPA" | sed 's/-ios-unsigned/-ios-adhoc/')
           (cd "$WORK" && ditto -c -k --sequesterRsrc --keepParent Payload "$FINAL")
           echo "Final IPA: $FINAL"
           ls -lh "$FINAL"
