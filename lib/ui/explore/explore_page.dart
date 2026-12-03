@@ -281,6 +281,7 @@ class ExplorePageState extends State<ExplorePage> {
                 ExploreFilters(
                   year: explore.filterYear,
                   isend: explore.filterIsend,
+                  area: explore.filterArea,
                   onChanged: explore.setFilter,
                 ),
               Expanded(

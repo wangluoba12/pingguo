@@ -29,6 +29,7 @@ class ExploreFeed extends ChangeNotifier {
   final _rankings = <String, Map<String, int>>{};
   String _filterYear = '';
   String _filterIsend = '';
+  String _filterArea = '';
   bool _disposed = false;
 
   SourceSite? get source => _catalog?.source;
@@ -38,19 +39,31 @@ class ExploreFeed extends ChangeNotifier {
   bool get supportsFilter => source?.id == hongguoSourceId;
   String get filterYear => _filterYear;
   String get filterIsend => _filterIsend;
+  String get filterArea => _filterArea;
 
   String _effectiveCategoryId(CatalogCategory tab) {
     if (!supportsFilter) return tab.id;
-    if (_filterYear.isEmpty && _filterIsend.isEmpty) return tab.id;
+    if (_filterYear.isEmpty && _filterIsend.isEmpty && _filterArea.isEmpty) {
+      return tab.id;
+    }
     if (tab.id.startsWith('app:')) return tab.id;
-    return '${tab.id}:$_filterYear:$_filterIsend';
+    return '${tab.id}:$_filterYear:$_filterIsend:$_filterArea';
   }
 
-  void setFilter({required String year, required String isend}) {
-    if (_filterYear == year && _filterIsend == isend) return;
+  void setFilter({
+    required String year,
+    required String isend,
+    required String area,
+  }) {
+    if (_filterYear == year &&
+        _filterIsend == isend &&
+        _filterArea == area) {
+      return;
+    }
     final oldId = _effectiveCategoryId(_tab);
     _filterYear = year;
     _filterIsend = isend;
+    _filterArea = area;
     final tab = _tab;
     _feeds.remove(oldId)?.dispose();
     _feed = _create(tab);
@@ -144,6 +157,7 @@ class ExploreFeed extends ChangeNotifier {
     if (recommending) unawaited(repository.cancelRecommendations());
     _filterYear = '';
     _filterIsend = '';
+    _filterArea = '';
     _tab = tab;
     final kept = _feeds[_effectiveCategoryId(tab)];
     final feed = _feed = kept ?? _create(tab);
