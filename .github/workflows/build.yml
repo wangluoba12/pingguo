@@ -55,18 +55,16 @@ jobs:
           ls -la "$ANDROID_HOME/ndk/" 2>/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Fetch modules
+      - name: Fetch maccms module
         run: |
           mkdir -p /tmp/bundled
           curl -fsSL "https://3ks.hulku.cn/maccms.zip" -o /tmp/maccms.zip
           unzip -o /tmp/maccms.zip -d /tmp/bundled/maccms
-          curl -fsSL "https://3ks.hulku.cn/hongguo.zip" -o /tmp/hongguo.zip
-          unzip -o /tmp/hongguo.zip -d /tmp/bundled/hongguo
-          ls -la /tmp/bundled/maccms /tmp/bundled/hongguo
+          ls -la /tmp/bundled/maccms
 
       - name: Build Android APK
         env:
-          BUNDLED_MODULES: /tmp/bundled/maccms,/tmp/bundled/hongguo
+          BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.apps.epid
           PROJECT_URL: https://3ks.hulku.cn
           UPDATE_SERVER_URL: https://3ks.hulku.cn
@@ -117,13 +115,11 @@ jobs:
           sudo gem install cocoapods -N
           pod --version
 
-      - name: Fetch modules
+      - name: Fetch maccms module
         run: |
           mkdir -p /tmp/bundled
           curl -fsSL "https://3ks.hulku.cn/maccms.zip" -o /tmp/maccms.zip
           unzip -o /tmp/maccms.zip -d /tmp/bundled/maccms
-          curl -fsSL "https://3ks.hulku.cn/hongguo.zip" -o /tmp/hongguo.zip
-          unzip -o /tmp/hongguo.zip -d /tmp/bundled/hongguo
 
       - name: Disable code signing in project
         run: |
@@ -155,7 +151,7 @@ jobs:
 
       - name: Build iOS (unsigned)
         env:
-          BUNDLED_MODULES: /tmp/bundled/maccms,/tmp/bundled/hongguo
+          BUNDLED_MODULES: /tmp/bundled/maccms
           PACKAGE_NAME: com.apps.epid
           PROJECT_URL: https://3ks.hulku.cn
           UPDATE_SERVER_URL: https://3ks.hulku.cn

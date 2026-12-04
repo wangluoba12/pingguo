@@ -22,14 +22,14 @@ const (
 
 var (
 	moduleIndexAddresses = []string{
-		"https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://cdn.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://fastly.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://testingcf.jsdelivr.net/gh/guoapp-modules/index@main/index.json",
-		"https://gh-proxy.org/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://gh-proxy.com/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
-		"https://ghfast.top/https://raw.githubusercontent.com/guoapp-modules/index/main/index.json",
+		"https://raw.githubusercontent.com/wangluoba12/guoapp-index/main/index.json",
+		"https://cdn.jsdelivr.net/gh/wangluoba12/guoapp-index@main/index.json",
+		"https://fastly.jsdelivr.net/gh/wangluoba12/guoapp-index@main/index.json",
+		"https://testingcf.jsdelivr.net/gh/wangluoba12/guoapp-index@main/index.json",
+		"https://gh-proxy.org/https://raw.githubusercontent.com/wangluoba12/guoapp-index/main/index.json",
+		"https://gh-proxy.com/https://raw.githubusercontent.com/wangluoba12/guoapp-index/main/index.json",
+		"https://edgeone.gh-proxy.org/https://raw.githubusercontent.com/wangluoba12/guoapp-index/main/index.json",
+		"https://ghfast.top/https://raw.githubusercontent.com/wangluoba12/guoapp-index/main/index.json",
 	}
 	moduleFileAddresses = []string{
 		"https://raw.githubusercontent.com/%s/%s/%s",
