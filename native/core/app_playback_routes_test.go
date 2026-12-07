@@ -8,6 +8,24 @@ import (
 	"time"
 )
 
+func TestPlaybackPrefersLowestAvailableQuality(t *testing.T) {
+	media := ProviderMedia{
+		URL: "https://media.example/1080.m3u8", Quality: 1080,
+		Variants: []ProviderMedia{
+			{URL: "https://media.example/540.m3u8", Quality: 540},
+			{URL: "https://media.example/720.m3u8", Quality: 720},
+		},
+	}
+	low := nativePlaybackChoices(media, -1)
+	if len(low.media) != 1 || low.media[0].Quality != 540 || len(low.qualities) != 3 {
+		t.Fatalf("lowest quality must preserve alternatives: %#v", low)
+	}
+	high := nativePlaybackChoices(media, 0)
+	if len(high.media) != 3 || high.media[0].Quality != 1080 {
+		t.Fatalf("default must prefer highest quality: %#v", high)
+	}
+}
+
 func TestPlaybackReopensUnreachableLoopback(t *testing.T) {
 	ctx := context.Background()
 	engine := &nativeEngine{downloader: &Downloader{}}

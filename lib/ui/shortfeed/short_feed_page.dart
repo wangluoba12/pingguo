@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,10 +15,18 @@ import '../detail/detail_page.dart';
 import '../explore/source_actions.dart';
 import '../shell/app_shell.dart';
 import '../widgets/cover_backdrop.dart';
+import '../widgets/cover_image.dart';
 import '../widgets/status_view.dart';
 
 class ShortFeedPage extends StatefulWidget {
-  const ShortFeedPage({super.key, required this.store});
+  const ShortFeedPage({
+    super.key,
+    required this.store,
+    this.expanded = false,
+    this.onExpand,
+  });
+  final bool expanded;
+  final ValueChanged<bool>? onExpand;
   final LocalStore store;
 
   @override
@@ -34,6 +43,20 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   String _error = '';
   int _active = 0;
   bool _initialized = false;
+  bool _swipeEpisodes = false;
+  final _options = _ShortPlaybackOptions();
+
+  void _moveDrama(int direction) {
+    final target = _active + direction;
+    if (!_pager.hasClients || target < 0 || target >= _items.length) return;
+    unawaited(
+      _pager.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      ),
+    );
+  }
 
   @override
   void didChangeDependencies() {
@@ -101,15 +124,24 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: const Color(0xff1b1b1d),
-        body: _items.isEmpty
-            ? _empty()
-            : PageView.builder(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (_items.isEmpty)
+              _empty()
+            else
+              PageView.builder(
                 controller: _pager,
                 scrollDirection: Axis.vertical,
+                physics: _swipeEpisodes
+                    ? const NeverScrollableScrollPhysics()
+                    : null,
                 itemCount: _items.length,
                 onPageChanged: (index) {
                   setState(() => _active = index);
-                  if (index >= _items.length - 3 && _hasMore) _load(more: true);
+                  if (index >= _items.length - 3 && _hasMore) {
+                    unawaited(_load(more: true));
+                  }
                 },
                 itemBuilder: (context, index) => _ShortItem(
                   key: ValueKey(_items[index].id),
@@ -117,8 +149,74 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
                   repo: _repo,
                   store: widget.store,
                   active: visible && index == _active,
+                  expanded: widget.expanded,
+                  onExpand: widget.onExpand,
+                  swipeEpisodes: _swipeEpisodes,
+                  onSwipeMode: () =>
+                      setState(() => _swipeEpisodes = !_swipeEpisodes),
+                  onMoveDrama: _moveDrama,
+                  options: _options,
+                  related: _items
+                      .where((item) => item.id != _items[index].id)
+                      .take(8)
+                      .toList(),
                 ),
               ),
+            if (!widget.expanded)
+              Positioned(
+                top: 0,
+                left: 14,
+                right: 78,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Material(
+                      color: const Color(0xb9212125),
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: Colors.white30),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => openSearch(
+                          context,
+                          widget.store,
+                          SourceSite.byId('hongguo'),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 11,
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.search_rounded,
+                                color: Colors.white,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  tr('搜索红果短剧'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -143,18 +241,31 @@ class _ShortItem extends StatefulWidget {
     required this.repo,
     required this.store,
     required this.active,
+    required this.expanded,
+    required this.onExpand,
+    required this.swipeEpisodes,
+    required this.onSwipeMode,
+    required this.onMoveDrama,
+    required this.options,
+    required this.related,
   });
   final Drama drama;
   final AppRepository repo;
   final LocalStore store;
   final bool active;
+  final bool expanded;
+  final ValueChanged<bool>? onExpand;
+  final bool swipeEpisodes;
+  final VoidCallback onSwipeMode;
+  final ValueChanged<int> onMoveDrama;
+  final _ShortPlaybackOptions options;
+  final List<Drama> related;
 
   @override
   State<_ShortItem> createState() => _ShortItemState();
 }
 
 class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
-  static const _surface = Color(0xff202024);
   static const _gold = Color(0xfff2cb74);
   static const _tailTolerance = Duration(seconds: 2);
   final _subscriptions = <StreamSubscription<dynamic>>[];
@@ -175,15 +286,20 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   bool _appActive = true;
   bool _userPaused = false;
   bool _muted = false;
-  bool _fill = false;
-  bool _fullscreen = false;
+  double _verticalTravel = 0;
+  double _ratedMillis = 0;
   bool _retried = false;
   int _episodeIndex = 0;
   int _quality = 0;
   int _generation = 0;
   String? _error;
 
-  bool get _visible => widget.active || _fullscreen;
+  bool get _visible => widget.active;
+  Duration get _elapsedMedia => Duration(
+    milliseconds:
+        (_ratedMillis + _playClock.elapsedMilliseconds * widget.options.rate)
+            .round(),
+  );
   bool get _shouldPlay => _visible && _appActive && !_userPaused && !_ended;
   bool get _busy =>
       _loading ||
@@ -281,6 +397,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       _duration = Duration.zero;
       _scrub = null;
     });
+    _ratedMillis = 0;
     _playClock
       ..stop()
       ..reset();
@@ -294,7 +411,11 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       final plan = await widget.repo.resolve(
         widget.drama,
         detail.episodes[_episodeIndex],
-        quality: _quality,
+        quality: _quality > 0
+            ? _quality
+            : widget.options.preferHd
+            ? 0
+            : -1,
       );
       if (!_current(generation)) {
         await _release(plan);
@@ -327,6 +448,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         if (!_current(generation)) return;
       }
       await player.setVolume(_muted ? 0 : 100);
+      if (!_current(generation)) return;
+      await player.setRate(widget.options.rate);
       if (!_current(generation)) return;
       await player.open(
         Media(plan.url, httpHeaders: plan.headers, start: start),
@@ -396,7 +519,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             _error != null) {
           return;
         }
-        final expected = _seekAnchor + _playClock.elapsed + _tailTolerance;
+        final expected = _seekAnchor + _elapsedMedia + _tailTolerance;
         final position = player.state.position > _position
             ? player.state.position
             : _position;
@@ -411,15 +534,15 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
               'played=${_playClock.elapsedMilliseconds} firstFrame=$_hasFrame',
             ),
           );
-          if (!_retried && _shouldPlay && !_fullscreen) {
-            final playedUntil = _seekAnchor + _playClock.elapsed;
+          if (!_retried && _shouldPlay) {
+            final playedUntil = _seekAnchor + _elapsedMedia;
             final resume = playedUntil < position ? playedUntil : position;
             unawaited(_prepare(start: resume, retry: true));
             return;
           }
           setState(() {
             _playing = false;
-            _position = _seekAnchor + _playClock.elapsed;
+            _position = _seekAnchor + _elapsedMedia;
             _error = tr('视频提前结束');
           });
           return;
@@ -436,7 +559,6 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
 
   bool get _shouldAdvance =>
       widget.active &&
-      !_fullscreen &&
       _appActive &&
       !_userPaused &&
       _episodeIndex + 1 < (_detail?.episodes.length ?? 0);
@@ -467,6 +589,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       _ended = false;
     });
     _seekAnchor = target;
+    _ratedMillis = 0;
     _playClock.reset();
     try {
       await player.seek(target);
@@ -483,133 +606,51 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     unawaited(_player?.setVolume(_muted ? 0 : 100).catchError((Object _) {}));
   }
 
-  Future<void> _showFullScreen() async {
-    final controller = _controller;
-    if (controller == null || _loading || _error != null || _fullscreen) return;
-    final generation = _generation;
-    setState(() => _fullscreen = true);
-    try {
-      await Navigator.of(context, rootNavigator: true).push<void>(
-        MaterialPageRoute(
-          builder: (context) => AnnotatedRegion<SystemUiOverlayStyle>(
-            value: SystemUiOverlayStyle.light,
-            child: Scaffold(
-              backgroundColor: Colors.black,
-              body: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Video(
-                    controller: controller,
-                    controls: NoVideoControls,
-                    pauseUponEnteringBackgroundMode: false,
-                  ),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      if (_generation != generation ||
-                          _ended ||
-                          _error != null) {
-                        return;
-                      }
-                      _togglePlay();
-                    },
-                  ),
-                  Align(
-                    alignment: Alignment.topLeft,
-                    child: SafeArea(
-                      child: BackButton(
-                        color: Colors.white,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    } finally {
-      if (mounted) {
-        setState(() => _fullscreen = false);
-        _syncPlay();
-      }
+  void _moveEpisode(int direction) {
+    if (_loading) return;
+    final next = _episodeIndex + direction;
+    if (next < 0 || next >= (_detail?.episodes.length ?? 0)) {
+      widget.onMoveDrama(direction);
+      return;
     }
+    _userPaused = false;
+    unawaited(_prepare(episode: next));
   }
 
-  Future<void> _episodes() async {
+  void _changeRate(double rate) {
+    if (rate == widget.options.rate) return;
+    _ratedMillis += _playClock.elapsedMilliseconds * widget.options.rate;
+    _playClock.reset();
+    setState(() => widget.options.rate = rate);
+    unawaited(_player?.setRate(rate).catchError((Object _) {}));
+  }
+
+  Future<void> _episodes({bool showDetails = false}) async {
     final detail = _detail;
-    if (detail == null || _loading) return;
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      backgroundColor: _surface,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * .58,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.drama.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  tr('共 {0} 集', [detail.episodes.length]),
-                  style: const TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 12),
-                Flexible(
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    itemCount: detail.episodes.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithMaxCrossAxisExtent(
-                          maxCrossAxisExtent: 80,
-                          mainAxisExtent: 44,
-                          crossAxisSpacing: 8,
-                          mainAxisSpacing: 8,
-                        ),
-                    itemBuilder: (context, index) => Material(
-                      color: index == _episodeIndex ? _gold : Colors.white12,
-                      borderRadius: BorderRadius.circular(10),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.pop(context, index),
-                        child: Center(
-                          child: Text(
-                            detail.episodes[index].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: index == _episodeIndex
-                                  ? Colors.black
-                                  : Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+    if (detail == null) return;
+    final drama = widget.drama.merge(detail.drama);
+    final selected = await _showShortSheet<int>(
+      context,
+      (_) => _ShortDramaSheet(
+        drama: drama,
+        episodes: detail.episodes,
+        current: _episodeIndex,
+        showDetails: showDetails,
+        repo: widget.repo,
+        related: widget.related,
+        onTag: (tag) => openSearch(
+          context,
+          widget.store,
+          SourceSite.byId('hongguo'),
+          query: tag,
+        ),
+        onDrama: (item) => openPage<void>(
+          context,
+          (_) => DetailPage(store: widget.store, drama: item),
         ),
       ),
     );
-    if (mounted && selected != null && selected != _episodeIndex) {
+    if (mounted && selected != null && selected != _episodeIndex && !_loading) {
       _userPaused = false;
       await _prepare(episode: selected);
     }
@@ -618,7 +659,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   Future<void> _pickQuality() async {
     final plan = _plan;
     if (plan == null || plan.qualities.length < 2 || _loading) return;
-    final position = _position;
+    final generation = _generation;
     final selected = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -636,47 +677,25 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (!mounted || selected == null || selected == plan.quality) return;
+    if (!_current(generation) || selected == null || selected == plan.quality) {
+      return;
+    }
     _quality = selected;
-    await _prepare(start: _ended ? Duration.zero : position);
+    await _prepare(start: _ended ? Duration.zero : _position);
   }
 
-  void _openDetail() => unawaited(
-    openPage<void>(
-      context,
-      (_) => DetailPage(store: widget.store, drama: widget.drama),
+  Future<void> _more() => _showShortSheet<void>(
+    context,
+    (_) => _ShortSettings(
+      options: widget.options,
+      onRate: _changeRate,
+      onFit: (fill) => setState(() => widget.options.fill = fill),
+      onPreferHd: (value) => setState(() {
+        widget.options.preferHd = value;
+        _quality = 0;
+      }),
     ),
   );
-
-  Future<void> _more() async {
-    final detail = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.info_outline_rounded),
-              title: Text(tr('查看详情')),
-              onTap: () => Navigator.pop(context, true),
-            ),
-            ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: Text(tr('复制剧名')),
-              onTap: () => Navigator.pop(context, false),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (!mounted || detail == null) return;
-    if (detail) {
-      _openDetail();
-    } else {
-      await Clipboard.setData(ClipboardData(text: widget.drama.title));
-    }
-  }
 
   Future<void> _favorite() async {
     try {
@@ -720,18 +739,31 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (_controller != null && !_fullscreen)
+        if (_controller != null)
           Video(
             controller: _controller!,
             controls: NoVideoControls,
             fill: Colors.transparent,
-            fit: _fill ? BoxFit.cover : BoxFit.contain,
+            fit: widget.options.fill ? BoxFit.cover : BoxFit.contain,
             pauseUponEnteringBackgroundMode: false,
           ),
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: _togglePlay,
+            onVerticalDragStart: widget.swipeEpisodes
+                ? (_) => _verticalTravel = 0
+                : null,
+            onVerticalDragUpdate: widget.swipeEpisodes
+                ? (event) => _verticalTravel += event.primaryDelta ?? 0
+                : null,
+            onVerticalDragEnd: widget.swipeEpisodes
+                ? (_) {
+                    if (_verticalTravel.abs() >= 36) {
+                      _moveEpisode(_verticalTravel < 0 ? 1 : -1);
+                    }
+                  }
+                : null,
           ),
         ),
         if (_error != null)
@@ -757,6 +789,18 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
               ),
             ),
           ),
+        if (widget.expanded)
+          Positioned(
+            top: 0,
+            left: 6,
+            child: SafeArea(
+              bottom: false,
+              child: BackButton(
+                color: Colors.white,
+                onPressed: () => widget.onExpand?.call(false),
+              ),
+            ),
+          ),
         if (plan != null && plan.quality > 0)
           Positioned(
             top: 0,
@@ -776,13 +820,13 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         Positioned(
           left: 16,
           right: 80,
-          bottom: 112,
+          bottom: widget.expanded ? 145 : 112,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               GestureDetector(
-                onTap: _openDetail,
+                onTap: () => _episodes(showDetails: true),
                 child: Text(
                   drama.title,
                   maxLines: 2,
@@ -841,7 +885,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         ),
         Positioned(
           right: 12,
-          bottom: 105,
+          bottom: widget.expanded ? 138 : 105,
           child: AnimatedBuilder(
             animation: widget.store,
             builder: (context, _) {
@@ -867,10 +911,17 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         Positioned(
           left: 12,
           right: 12,
-          bottom: 10,
+          bottom: widget.expanded
+              ? MediaQuery.viewPaddingOf(context).bottom + 10
+              : 10,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.expanded && _scrub == null)
+                Text(
+                  '${_time(_position)} / ${_time(_duration)}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
               if (_scrub case final preview?)
                 Text(
                   '${_time(Duration(milliseconds: (durationMs * preview).round()))} / ${_time(_duration)}',
@@ -910,7 +961,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                           ? tr('选集 · 全{0}集', [episodeCount])
                           : tr('选集'),
                       endIcon: Icons.keyboard_arrow_up_rounded,
-                      onTap: detail != null && !_loading ? _episodes : null,
+                      onTap: detail != null ? _episodes : null,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -924,15 +975,25 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                   const SizedBox(width: 8),
                   _chip(
                     icon: Icons.swap_vert_rounded,
-                    tooltip: _fill ? tr('完整显示') : tr('铺满画面'),
-                    color: _fill ? _gold : Colors.white,
-                    onTap: () => setState(() => _fill = !_fill),
+                    tooltip: widget.swipeEpisodes
+                        ? tr('滑动切集，点击改为切剧')
+                        : tr('滑动切剧，点击改为切集'),
+                    color: widget.swipeEpisodes ? _gold : Colors.white,
+                    onTap: widget.onSwipeMode,
                   ),
                   const SizedBox(width: 8),
+                  if (widget.expanded) ...[
+                    _chip(label: _rateLabel(widget.options.rate), onTap: _more),
+                    const SizedBox(width: 8),
+                  ],
                   _chip(
-                    icon: Icons.fullscreen_rounded,
-                    tooltip: tr('全屏'),
-                    onTap: _hasFrame && !_loading ? _showFullScreen : null,
+                    icon: widget.expanded
+                        ? Icons.fullscreen_exit_rounded
+                        : Icons.fullscreen_rounded,
+                    tooltip: widget.expanded ? tr('退出放大') : tr('放大'),
+                    onTap: widget.onExpand == null
+                        ? null
+                        : () => widget.onExpand!(!widget.expanded),
                   ),
                 ],
               ),
@@ -1045,6 +1106,533 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     );
     return tooltip == null ? action : Tooltip(message: tooltip, child: action);
   }
+}
+
+class _ShortPlaybackOptions {
+  bool preferHd = true;
+  bool fill = false;
+  double rate = 1;
+}
+
+const _sheetText = Color(0xff191919);
+const _sheetMuted = Color(0xff64615c);
+const _shortRates = [.5, .75, 1.0, 1.25, 1.5, 2.0];
+
+String _rateLabel(double rate) =>
+    '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
+
+Future<T?> _showShortSheet<T>(BuildContext context, WidgetBuilder builder) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black38,
+      builder: (context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(32),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xedebe8e2),
+                border: Border.all(color: Colors.white70),
+                borderRadius: BorderRadius.circular(32),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xffa2a19c),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    builder(context),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+class _ShortClose extends StatelessWidget {
+  const _ShortClose();
+
+  @override
+  Widget build(BuildContext context) => IconButton.filled(
+    tooltip: tr('关闭'),
+    style: IconButton.styleFrom(
+      backgroundColor: const Color(0xfff7f5f0),
+      foregroundColor: _sheetText,
+    ),
+    onPressed: () => Navigator.pop(context),
+    icon: const Icon(Icons.close_rounded),
+  );
+}
+
+class _ShortSegments<T> extends StatelessWidget {
+  const _ShortSegments({
+    required this.values,
+    required this.selected,
+    required this.label,
+    required this.onChanged,
+  });
+
+  final List<T> values;
+  final T selected;
+  final String Function(T) label;
+  final ValueChanged<T> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(4),
+    decoration: ShapeDecoration(
+      color: const Color(0xffe2e0d9),
+      shape: const StadiumBorder(side: BorderSide(color: Color(0xffcbc8c1))),
+    ),
+    child: Row(
+      children: [
+        for (final value in values)
+          Expanded(
+            child: Semantics(
+              selected: selected == value,
+              button: true,
+              child: Material(
+                color: selected == value ? _sheetText : Colors.transparent,
+                shape: const StadiumBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => onChanged(value),
+                  child: SizedBox(
+                    height: 42,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          label(value),
+                          style: TextStyle(
+                            color: selected == value
+                                ? Colors.white
+                                : _sheetMuted,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _ShortSettings extends StatelessWidget {
+  const _ShortSettings({
+    required this.options,
+    required this.onRate,
+    required this.onFit,
+    required this.onPreferHd,
+  });
+  final _ShortPlaybackOptions options;
+  final ValueChanged<double> onRate;
+  final ValueChanged<bool> onFit;
+  final ValueChanged<bool> onPreferHd;
+
+  @override
+  Widget build(BuildContext context) => StatefulBuilder(
+    builder: (context, update) => Flexible(
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        tr('播放设置'),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: _sheetText,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        tr('不影响当前播放进度'),
+                        style: const TextStyle(
+                          color: _sheetMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const _ShortClose(),
+              ],
+            ),
+            const SizedBox(height: 14),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xfff5f3ed),
+                border: Border.all(color: Colors.white70),
+                borderRadius: BorderRadius.circular(26),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    _row(
+                      Icons.bolt_rounded,
+                      tr('优先高清'),
+                      tr('开启后默认高清，关闭后优先标清'),
+                      Switch(
+                        value: options.preferHd,
+                        activeThumbColor: _sheetText,
+                        activeTrackColor: Colors.black38,
+                        onChanged: (value) {
+                          onPreferHd(value);
+                          update(() {});
+                        },
+                        thumbIcon: WidgetStateProperty.resolveWith(
+                          (states) => states.contains(WidgetState.selected)
+                              ? const Icon(
+                                  Icons.check,
+                                  color: Colors.white,
+                                  size: 16,
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _row(
+                      Icons.crop_free_rounded,
+                      tr('画面尺寸'),
+                      tr('竖屏视频的填充方式'),
+                      SizedBox(
+                        width: 136,
+                        child: _ShortSegments<bool>(
+                          values: const [false, true],
+                          selected: options.fill,
+                          label: (value) => tr(value ? '铺满' : '适应'),
+                          onChanged: (value) {
+                            onFit(value);
+                            update(() {});
+                          },
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    _row(Icons.schedule_rounded, tr('倍速'), tr('立即应用到当前视频')),
+                    const SizedBox(height: 12),
+                    _ShortSegments<double>(
+                      values: _shortRates,
+                      selected: options.rate,
+                      label: _rateLabel,
+                      onChanged: (value) {
+                        onRate(value);
+                        update(() {});
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _row(
+    IconData icon,
+    String title,
+    String subtitle, [
+    Widget? trailing,
+  ]) => Row(
+    children: [
+      CircleAvatar(
+        radius: 18,
+        backgroundColor: const Color(0xfffae0db),
+        foregroundColor: const Color(0xff8b4138),
+        child: Icon(icon, size: 19),
+      ),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: const TextStyle(
+                color: _sheetText,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              subtitle,
+              style: const TextStyle(color: _sheetMuted, fontSize: 11),
+            ),
+          ],
+        ),
+      ),
+      if (trailing != null) ...[const SizedBox(width: 4), trailing],
+    ],
+  );
+}
+
+class _ShortDramaSheet extends StatefulWidget {
+  const _ShortDramaSheet({
+    required this.drama,
+    required this.episodes,
+    required this.current,
+    required this.showDetails,
+    required this.repo,
+    required this.related,
+    required this.onTag,
+    required this.onDrama,
+  });
+  final Drama drama;
+  final List<Episode> episodes;
+  final int current;
+  final bool showDetails;
+  final AppRepository repo;
+  final List<Drama> related;
+  final ValueChanged<String> onTag;
+  final ValueChanged<Drama> onDrama;
+
+  @override
+  State<_ShortDramaSheet> createState() => _ShortDramaSheetState();
+}
+
+class _ShortDramaSheetState extends State<_ShortDramaSheet> {
+  late bool _details = widget.showDetails;
+
+  @override
+  Widget build(BuildContext context) => Flexible(
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * .72,
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _ShortSegments<bool>(
+                  values: const [true, false],
+                  selected: _details,
+                  label: (value) => tr(value ? '详情' : '选集'),
+                  onChanged: (value) => setState(() => _details = value),
+                ),
+              ),
+              const SizedBox(width: 8),
+              const _ShortClose(),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Expanded(child: _details ? _intro() : _episodes()),
+        ],
+      ),
+    ),
+  );
+
+  Widget _cover(Drama drama) => ClipRRect(
+    borderRadius: BorderRadius.circular(15),
+    child: CoverImage(
+      key: ValueKey(drama.id),
+      drama: drama,
+      repository: widget.repo,
+      placeholder: const ColoredBox(color: Color(0xffd4d0c8)),
+      retryable: false,
+    ),
+  );
+
+  Widget _intro() {
+    final drama = widget.drama;
+    return ListView(
+      key: const PageStorageKey('short-intro'),
+      padding: EdgeInsets.zero,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(width: 74, height: 100, child: _cover(drama)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    drama.title,
+                    style: const TextStyle(
+                      color: _sheetText,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      if (drama.score.isNotEmpty)
+                        Text(
+                          tr('{0} 分', [drama.score]),
+                          style: const TextStyle(
+                            color: Color(0xffaa7029),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      Text(
+                        tr('共 {0} 集', [widget.episodes.length]),
+                        style: const TextStyle(color: _sheetMuted),
+                      ),
+                    ],
+                  ),
+                  if (drama.views.isNotEmpty)
+                    Text(
+                      tr('播放 {0}', [drama.views]),
+                      style: const TextStyle(color: _sheetMuted),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        if (drama.tags.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _section(tr('标签 · 点击查看同类')),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final tag in drama.tags)
+                ActionChip(
+                  label: Text(
+                    '# $tag',
+                    style: const TextStyle(color: _sheetText),
+                  ),
+                  backgroundColor: const Color(0xffe2e0d9),
+                  side: const BorderSide(color: Color(0xffcbc8c1)),
+                  onPressed: () {
+                    Navigator.pop(context);
+                    widget.onTag(tag);
+                  },
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 18),
+        _section(tr('简介')),
+        const SizedBox(height: 8),
+        Text(
+          drama.description.isEmpty ? tr('暂无简介') : drama.description,
+          style: const TextStyle(color: _sheetMuted, height: 1.65),
+        ),
+        if (widget.related.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          _section(tr('红果推荐')),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 154,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: widget.related.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (context, index) {
+                final item = widget.related[index];
+                return InkWell(
+                  onTap: () {
+                    Navigator.pop(this.context);
+                    widget.onDrama(item);
+                  },
+                  child: SizedBox(
+                    width: 110,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: _cover(item),
+                          ),
+                        ),
+                        Text(
+                          item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: _sheetText),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _episodes() => GridView.builder(
+    key: const PageStorageKey('short-episodes'),
+    itemCount: widget.episodes.length,
+    padding: EdgeInsets.zero,
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 72,
+      mainAxisExtent: 46,
+      crossAxisSpacing: 8,
+      mainAxisSpacing: 8,
+    ),
+    itemBuilder: (context, index) {
+      final selected = index == widget.current;
+      return Material(
+        color: selected ? _sheetText : const Color(0xfff5f3ed),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => Navigator.pop(context, index),
+          child: Center(
+            child: Text(
+              widget.episodes[index].label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? Colors.white : _sheetText,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  Widget _section(String label) => Text(
+    label,
+    style: const TextStyle(
+      color: _sheetText,
+      fontSize: 14,
+      fontWeight: FontWeight.w800,
+    ),
+  );
 }
 
 class _ShortLoading extends StatefulWidget {

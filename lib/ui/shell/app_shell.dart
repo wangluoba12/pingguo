@@ -119,6 +119,7 @@ class AppShellState extends State<AppShell> {
   var _scrollVelocity = VelocityTracker.withKind(PointerDeviceKind.touch);
   late var _tab = widget.store.canBrowse ? AppTab.explore : AppTab.follow;
   var _headerFocused = false;
+  final _shortExpanded = ValueNotifier(false);
   FocusNode? _lastFocus;
   Timer? _exitWindow;
   DownloadOverview? _downloads;
@@ -182,6 +183,7 @@ class AppShellState extends State<AppShell> {
     _mineEntry.dispose();
     _header.dispose();
     _barsShown.dispose();
+    _shortExpanded.dispose();
     _exitWindow?.cancel();
     _converter?.dispose();
     _merges?.dispose();
@@ -199,6 +201,12 @@ class AppShellState extends State<AppShell> {
       })
         tab,
   ];
+
+  void _setShortExpanded(bool value) {
+    if (_shortExpanded.value != value) {
+      setState(() => _shortExpanded.value = value);
+    }
+  }
 
   void _select(AppTab tab) {
     _barsShown.value = true;
@@ -280,6 +288,10 @@ class AppShellState extends State<AppShell> {
     final navigator = _navigator;
     if (navigator != null && await navigator.maybePop()) return;
     if (!mounted) return;
+    if (_tab == AppTab.short && _shortExpanded.value) {
+      _setShortExpanded(false);
+      return;
+    }
     final television = AppScope.of(context).television;
     final home = _tabs.first;
     if (_tab == home && (!television || _headerFocused)) {
@@ -312,7 +324,14 @@ class AppShellState extends State<AppShell> {
       entryFocus: _followEntry,
       onExitUp: _tabFocus[AppTab.follow.index].requestFocus,
     ),
-    AppTab.short => ShortFeedPage(store: widget.store),
+    AppTab.short => ValueListenableBuilder<bool>(
+      valueListenable: _shortExpanded,
+      builder: (_, expanded, _) => ShortFeedPage(
+        store: widget.store,
+        expanded: expanded,
+        onExpand: _setShortExpanded,
+      ),
+    ),
     AppTab.mine => MinePage(
       store: widget.store,
       downloads: _downloads!,
@@ -367,25 +386,12 @@ class AppShellState extends State<AppShell> {
     );
     final covered = _navigator?.canPop() ?? false;
     final short = _tab == AppTab.short;
-    final Widget bottomBar = short
-        ? _ShortTabBar(tabs: tabs, selected: _tab, onTap: _tap)
-        : HideOnScroll(
-            alignment: Alignment.topCenter,
-            child: NavigationBar(
-              height: 72,
-              selectedIndex: tabs.indexOf(_tab),
-              onDestinationSelected: (index) => _tap(tabs[index]),
-              destinations: [
-                for (final tab in tabs)
-                  NavigationDestination(
-                    key: ValueKey('nav-${tab.name}'),
-                    icon: _badged(tab, Icon(tab.icon)),
-                    selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
-                    label: tab.label,
-                  ),
-              ],
-            ),
-          );
+    final bottomBar = _CapsuleTabBar(
+      tabs: tabs,
+      selected: _tab,
+      onTap: _tap,
+      badged: _badged,
+    );
     return PopScope(
       canPop:
           _exitWindow != null &&
@@ -403,7 +409,9 @@ class AppShellState extends State<AppShell> {
               onNotification: _scrolled,
               child: pages,
             ),
-            bottomNavigationBar: covered ? null : bottomBar,
+            bottomNavigationBar: covered || (short && _shortExpanded.value)
+                ? null
+                : bottomBar,
           ),
         ),
         FormFactor.pad || FormFactor.window => _wide(pages),
@@ -492,16 +500,17 @@ class AppShellState extends State<AppShell> {
     return Scaffold(
       body: Row(
         children: [
-          _SideBar(
-            tabs: _tabs,
-            selected: _tab,
-            expanded: expanded,
-            badged: _badged,
-            onSelect: _tap,
-            onToggle: roomy
-                ? () => widget.store.setSideBarExpanded(!expanded)
-                : null,
-          ),
+          if (_tab != AppTab.short || !_shortExpanded.value)
+            _SideBar(
+              tabs: _tabs,
+              selected: _tab,
+              expanded: expanded,
+              badged: _badged,
+              onSelect: _tap,
+              onToggle: roomy
+                  ? () => widget.store.setSideBarExpanded(!expanded)
+                  : null,
+            ),
           Expanded(
             child: RepaintBoundary(
               child: Builder(
@@ -556,20 +565,24 @@ _SideMetrics _sideMetrics({required bool desktop, required bool expanded}) =>
         labelPadding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
       );
 
-class _ShortTabBar extends StatelessWidget {
-  const _ShortTabBar({
+class _CapsuleTabBar extends StatelessWidget {
+  const _CapsuleTabBar({
     required this.tabs,
     required this.selected,
     required this.onTap,
+    required this.badged,
   });
 
   final List<AppTab> tabs;
   final AppTab selected;
   final ValueChanged<AppTab> onTap;
+  final Widget Function(AppTab, Widget) badged;
 
   @override
   Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xff1b1b1d),
+    color: selected == AppTab.short
+        ? const Color(0xff1b1b1d)
+        : Theme.of(context).scaffoldBackgroundColor,
     child: SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(14, 7, 14, 8),
@@ -602,12 +615,15 @@ class _ShortTabBar extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(
-                                tab == selected ? tab.selectedIcon : tab.icon,
-                                size: 22,
-                                color: tab == selected
-                                    ? Colors.black87
-                                    : Colors.white,
+                              badged(
+                                tab,
+                                Icon(
+                                  tab == selected ? tab.selectedIcon : tab.icon,
+                                  size: 22,
+                                  color: tab == selected
+                                      ? Colors.black87
+                                      : Colors.white,
+                                ),
                               ),
                               const SizedBox(height: 3),
                               Text(
