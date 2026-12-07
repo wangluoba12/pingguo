@@ -553,17 +553,31 @@ _SideMetrics _sideMetrics({required bool desktop, required bool expanded}) =>
         labelPadding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
       );
 
+class ShellTabActivity extends InheritedWidget {
+  const ShellTabActivity({super.key, required this.selected, required super.child});
+  final bool selected;
+
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ShellTabActivity>()?.selected ?? true;
+
+  @override
+  bool updateShouldNotify(ShellTabActivity oldWidget) => selected != oldWidget.selected;
+}
+
 class _TabFade extends StatelessWidget {
   const _TabFade({required this.selected, required this.child});
   final bool selected;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => AnimatedOpacity(
-    opacity: selected ? 1 : 0,
-    duration: selected ? Motion.of(context, Motion.medium) : Duration.zero,
-    curve: Motion.enter,
-    child: child,
+  Widget build(BuildContext context) => ShellTabActivity(
+    selected: selected,
+    child: AnimatedOpacity(
+      opacity: selected ? 1 : 0,
+      duration: selected ? Motion.of(context, Motion.medium) : Duration.zero,
+      curve: Motion.enter,
+      child: child,
+    ),
   );
 }
 
