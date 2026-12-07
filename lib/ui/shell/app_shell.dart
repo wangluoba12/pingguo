@@ -206,6 +206,7 @@ class AppShellState extends State<AppShell> {
   }
 
   bool _scrolled(ScrollNotification notification) {
+    if (_tab == AppTab.short) return false;
     final metrics = notification.metrics;
     if (metrics.axis != Axis.vertical) return false;
     if (notification is ScrollStartNotification) {
@@ -365,6 +366,26 @@ class AppShellState extends State<AppShell> {
       child: stack,
     );
     final covered = _navigator?.canPop() ?? false;
+    final short = _tab == AppTab.short;
+    final Widget bottomBar = short
+        ? _ShortTabBar(tabs: tabs, selected: _tab, onTap: _tap)
+        : HideOnScroll(
+            alignment: Alignment.topCenter,
+            child: NavigationBar(
+              height: 72,
+              selectedIndex: tabs.indexOf(_tab),
+              onDestinationSelected: (index) => _tap(tabs[index]),
+              destinations: [
+                for (final tab in tabs)
+                  NavigationDestination(
+                    key: ValueKey('nav-${tab.name}'),
+                    icon: _badged(tab, Icon(tab.icon)),
+                    selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
+                    label: tab.label,
+                  ),
+              ],
+            ),
+          );
     return PopScope(
       canPop:
           _exitWindow != null &&
@@ -382,25 +403,7 @@ class AppShellState extends State<AppShell> {
               onNotification: _scrolled,
               child: pages,
             ),
-            bottomNavigationBar: covered
-                ? null
-                : HideOnScroll(
-                    alignment: Alignment.topCenter,
-                    child: NavigationBar(
-                      height: 72,
-                      selectedIndex: tabs.indexOf(_tab),
-                      onDestinationSelected: (index) => _tap(tabs[index]),
-                      destinations: [
-                        for (final tab in tabs)
-                          NavigationDestination(
-                            key: ValueKey('nav-${tab.name}'),
-                            icon: _badged(tab, Icon(tab.icon)),
-                            selectedIcon: _badged(tab, Icon(tab.selectedIcon)),
-                            label: tab.label,
-                          ),
-                      ],
-                    ),
-                  ),
+            bottomNavigationBar: covered ? null : bottomBar,
           ),
         ),
         FormFactor.pad || FormFactor.window => _wide(pages),
@@ -553,15 +556,104 @@ _SideMetrics _sideMetrics({required bool desktop, required bool expanded}) =>
         labelPadding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
       );
 
+class _ShortTabBar extends StatelessWidget {
+  const _ShortTabBar({
+    required this.tabs,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final List<AppTab> tabs;
+  final AppTab selected;
+  final ValueChanged<AppTab> onTap;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0xff1b1b1d),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(14, 7, 14, 8),
+      child: Material(
+        color: const Color(0xff202024),
+        shape: const StadiumBorder(side: BorderSide(color: Colors.white30)),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Row(
+            children: [
+              for (final tab in tabs)
+                Expanded(
+                  child: Semantics(
+                    selected: tab == selected,
+                    button: true,
+                    child: InkWell(
+                      key: ValueKey('nav-${tab.name}'),
+                      borderRadius: BorderRadius.circular(99),
+                      onTap: () => onTap(tab),
+                      child: DecoratedBox(
+                        decoration: ShapeDecoration(
+                          color: tab == selected
+                              ? const Color(0xfff3f1eb)
+                              : Colors.transparent,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 7),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                tab == selected ? tab.selectedIcon : tab.icon,
+                                size: 22,
+                                color: tab == selected
+                                    ? Colors.black87
+                                    : Colors.white,
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                tab.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: tab == selected
+                                      ? Colors.black87
+                                      : Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class ShellTabActivity extends InheritedWidget {
-  const ShellTabActivity({super.key, required this.selected, required super.child});
+  const ShellTabActivity({
+    super.key,
+    required this.selected,
+    required super.child,
+  });
   final bool selected;
 
   static bool of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<ShellTabActivity>()?.selected ?? true;
+      context
+          .dependOnInheritedWidgetOfExactType<ShellTabActivity>()
+          ?.selected ??
+      true;
 
   @override
-  bool updateShouldNotify(ShellTabActivity oldWidget) => selected != oldWidget.selected;
+  bool updateShouldNotify(ShellTabActivity oldWidget) =>
+      selected != oldWidget.selected;
 }
 
 class _TabFade extends StatelessWidget {
