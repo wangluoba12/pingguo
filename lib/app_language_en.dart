@@ -364,7 +364,6 @@ const englishTexts = <String, String>{
   '已追剧': 'Following',
   '追剧': 'Follow',
   '短剧': 'Short Drama',
-  '暂无可用站源': 'No source available',
   '简介': 'Synopsis',
   '设备注册未完成，请重试': 'Device registration didn\'t finish. Please try again',
   '正在注册设备...': 'Registering device...',
