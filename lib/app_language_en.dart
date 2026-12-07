@@ -363,6 +363,7 @@ const englishTexts = <String, String>{
   '播放 第 {0} 集': 'Play episode {0}',
   '已追剧': 'Following',
   '追剧': 'Follow',
+  '短剧': 'Short Drama',
   '简介': 'Synopsis',
   '设备注册未完成，请重试': 'Device registration didn\'t finish. Please try again',
   '正在注册设备...': 'Registering device...',
