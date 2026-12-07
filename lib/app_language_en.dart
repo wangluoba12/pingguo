@@ -479,6 +479,7 @@ const englishTexts = <String, String>{
   '选择合并视频的保存文件夹': 'Choose a folder for merged videos',
   '全部分类': 'All categories',
   '发现': 'Discover',
+  '看剧': 'Watch',
   '还没有安装站源': 'No sources installed yet',
   '站源以模块的形式提供，请在 我的 › 模块 安装。':
       'Sources are provided as modules. Install them in Mine › Modules.',

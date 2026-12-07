@@ -26,8 +26,8 @@ import '../widgets/motion/motion_widgets.dart';
 import '../widgets/source_bar.dart';
 
 enum AppTab {
-  explore('发现', Icons.explore_outlined, Icons.explore),
   short('短剧', Icons.play_circle_outline_rounded, Icons.play_circle_rounded),
+  explore('看剧', Icons.explore_outlined, Icons.explore),
   follow('追剧', Icons.bookmark_border_rounded, Icons.bookmark_rounded),
   mine('我的', Icons.person_outline_rounded, Icons.person_rounded);
 
@@ -117,7 +117,7 @@ class AppShellState extends State<AppShell> {
   final _barsShown = ValueNotifier(true);
   final _scrollClock = Stopwatch()..start();
   var _scrollVelocity = VelocityTracker.withKind(PointerDeviceKind.touch);
-  late var _tab = widget.store.canBrowse ? AppTab.explore : AppTab.follow;
+  late var _tab = widget.store.canBrowse ? AppTab.short : AppTab.follow;
   var _headerFocused = false;
   final _shortExpanded = ValueNotifier(false);
   FocusNode? _lastFocus;
