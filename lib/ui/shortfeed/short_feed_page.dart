@@ -50,12 +50,6 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
     super.dispose();
   }
 
-  String get _source {
-    if (SourceSite.isAvailable(hongguoSourceId)) return hongguoSourceId;
-    final sites = SourceSite.values;
-    return sites.isEmpty ? '' : sites.first.id;
-  }
-
   Future<void> _load({bool more = false}) async {
     if (_loading || (_more && !more)) return;
     setState(() {
