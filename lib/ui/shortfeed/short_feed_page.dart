@@ -28,6 +28,15 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   bool _more = false;
   String _error = '';
   int _active = 0;
+  int _nextPage = 1;
+  String? _sourceId;
+
+  String get _source {
+    if (_sourceId != null) return _sourceId!;
+    if (SourceSite.isAvailable(hongguoSourceId)) return hongguoSourceId;
+    final sites = SourceSite.values;
+    return sites.isEmpty ? '' : sites.first.id;
+  }
 
   @override
   void initState() {
@@ -41,6 +50,12 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
     super.dispose();
   }
 
+  String get _source {
+    if (SourceSite.isAvailable(hongguoSourceId)) return hongguoSourceId;
+    final sites = SourceSite.values;
+    return sites.isEmpty ? '' : sites.first.id;
+  }
+
   Future<void> _load({bool more = false}) async {
     if (_loading || (_more && !more)) return;
     setState(() {
@@ -52,19 +67,26 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       }
     });
     try {
-      final page = await _repo.recommendations('hongguo', '', more: more, force: !more);
+      final source = _source;
+      if (source.isEmpty) {
+        setState(() => _error = tr('暂无可用站源'));
+        return;
+      }
+      _sourceId = source;
+      final result = await _repo.catalog(source, page: more ? _nextPage : 1, force: !more);
       if (!mounted) return;
       setState(() {
         if (more) {
-          for (final item in page.items) {
+          for (final item in result.items) {
             if (!_items.any((d) => d.id == item.id)) _items.add(item);
           }
         } else {
           _items
             ..clear()
-            ..addAll(page.items);
+            ..addAll(result.items);
         }
-        _more = page.hasMore;
+        _more = result.hasMore;
+        _nextPage = result.page + 1;
       });
     } catch (e) {
       if (!mounted) return;
