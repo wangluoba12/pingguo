@@ -140,7 +140,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       );
 
   Widget _empty() {
-    if (_loading || (!_error.isEmpty && _items.isEmpty && _loading)) {
+    if (_loading) {
       return const Center(child: CircularProgressIndicator(color: Colors.white));
     }
     if (_error.isNotEmpty) {
