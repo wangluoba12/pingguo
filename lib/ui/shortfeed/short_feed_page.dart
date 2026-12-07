@@ -8,19 +8,32 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
+import '../../danmaku_controller.dart';
+import '../../danmaku_style.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
 import '../detail/detail_page.dart';
 import '../explore/source_actions.dart';
 import '../shell/app_shell.dart';
+import '../player/danmaku_overlay.dart';
+import 'short_comments_sheet.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/status_view.dart';
 
 const _headerHeight = 44.0;
 const _headerInset = 14.0;
-const _qualityWidth = 54.0;
+
+enum _ShortChannel {
+  comic('漫剧', 'comic_series'),
+  liveAction('真人剧', 'short_play'),
+  recommended('推荐');
+
+  const _ShortChannel(this.title, [this.category = '']);
+  final String title;
+  final String category;
+}
 
 class ShortFeedPage extends StatefulWidget {
   const ShortFeedPage({
@@ -39,11 +52,31 @@ class ShortFeedPage extends StatefulWidget {
 
 class _ShortFeedPageState extends State<ShortFeedPage> {
   late final AppRepository _repo = AppScope.of(context).repository;
-  final PageController _pager = PageController();
+  final PageController _pager = PageController(keepPage: false);
   final _query = TextEditingController();
   Timer? _debounce;
   int _searchRevision = 0;
   bool _searchOpen = false;
+  _ShortChannel _channel = _ShortChannel.recommended;
+  int _feedRevision = 0;
+  int _nextPage = 1;
+
+  void _chooseChannel(_ShortChannel channel) {
+    if (_channel == channel) return;
+    setState(() {
+      _channel = channel;
+      _feedRevision++;
+      _nextPage = 1;
+      _active = 0;
+      _items.clear();
+      _hasMore = false;
+      _loading = false;
+      _loadingMore = false;
+      _error = '';
+    });
+    unawaited(_load());
+  }
+
   bool _searchBusy = false;
   bool _searchError = false;
   List<Drama> _matches = const [];
@@ -154,7 +187,12 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   }
 
   Future<void> _load({bool more = false}) async {
-    if (_loading || _loadingMore || (more && !_hasMore)) return;
+    if (_loading || _loadingMore || (more && !_hasMore)) {
+      return;
+    }
+    final revision = _feedRevision;
+    final channel = _channel;
+    final page = _nextPage;
     setState(() {
       if (more) {
         _loadingMore = true;
@@ -167,23 +205,31 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       if (!SourceSite.isAvailable('hongguo')) {
         throw StateError(tr('红果站源不可用'));
       }
-      Future<CatalogPage> request() => _repo.recommendations(
-        'hongguo',
-        'home_feed',
-        more: more,
-        force: !more,
-        lane: 'short-feed',
-      );
+      Future<CatalogPage> request() => channel == _ShortChannel.recommended
+          ? _repo.recommendations(
+              'hongguo',
+              'home_feed',
+              more: more,
+              force: !more,
+              lane: 'short-feed',
+            )
+          : _repo.catalog(
+              'hongguo',
+              category: channel.category,
+              page: page,
+              force: !more,
+              lane: 'short-feed-${channel.name}',
+            );
       CatalogPage result;
       try {
         result = await request();
       } catch (error) {
         if (more || !error.toString().contains('context canceled')) rethrow;
         await Future<void>.delayed(const Duration(milliseconds: 350));
-        if (!mounted) return;
+        if (!mounted || revision != _feedRevision) return;
         result = await request();
       }
-      if (!mounted) return;
+      if (!mounted || revision != _feedRevision) return;
       setState(() {
         for (final item in result.items) {
           if (item.source == 'hongguo' && !_items.any((d) => d.id == item.id)) {
@@ -191,13 +237,14 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
           }
         }
         _hasMore = result.hasMore;
+        _nextPage = page + 1;
       });
     } catch (_) {
-      if (mounted && !more) {
+      if (mounted && revision == _feedRevision && !more) {
         setState(() => _error = tr('短剧加载失败，请重试'));
       }
     } finally {
-      if (mounted) {
+      if (mounted && revision == _feedRevision) {
         setState(() {
           _loading = false;
           _loadingMore = false;
@@ -223,6 +270,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
               _empty()
             else
               PageView.builder(
+                key: ValueKey(_feedRevision),
                 controller: _pager,
                 scrollDirection: Axis.vertical,
                 physics: (_searchOpen || _swipeEpisodes)
@@ -265,8 +313,11 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
               Positioned(
                 top: 0,
                 left: _headerInset,
-                right: _headerInset + _qualityWidth + 8,
-                child: SafeArea(bottom: false, child: _searchBar()),
+                right: _headerInset,
+                child: SafeArea(
+                  bottom: false,
+                  child: _searchOpen ? _searchBar() : _channelBar(),
+                ),
               ),
             if (!widget.expanded &&
                 _searchOpen &&
@@ -275,7 +326,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
                 top: MediaQuery.paddingOf(context).top + _headerHeight + 8,
                 bottom: 0,
                 left: _headerInset,
-                right: _headerInset + _qualityWidth + 8,
+                right: _headerInset,
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: _searchPanel(),
@@ -287,15 +338,79 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
     );
   }
 
+  Widget _channelBar() => SizedBox(
+    height: _headerHeight,
+    child: Row(
+      children: [
+        for (final channel in _ShortChannel.values)
+          Expanded(
+            child: Semantics(
+              selected: _channel == channel,
+              button: true,
+              child: InkWell(
+                onTap: () => _chooseChannel(channel),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      tr(channel.title),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: _channel == channel
+                            ? Colors.white
+                            : Colors.white60,
+                        fontWeight: _channel == channel
+                            ? FontWeight.w800
+                            : FontWeight.w600,
+                        fontSize: 16,
+                        shadows: const [
+                          Shadow(color: Colors.black87, blurRadius: 4),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Container(
+                      width: 16,
+                      height: 2,
+                      decoration: BoxDecoration(
+                        color: _channel == channel
+                            ? Colors.white
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(width: 12),
+        IconButton(
+          tooltip: tr('搜索红果短剧'),
+          onPressed: () => setState(() => _searchOpen = true),
+          icon: const Icon(
+            Icons.search_rounded,
+            color: Colors.white,
+            shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+          ),
+        ),
+      ],
+    ),
+  );
+
   Widget _searchBar() => Material(
     color: _searchOpen ? const Color(0xff242428) : const Color(0xb9212125),
-    shape: const StadiumBorder(side: BorderSide(color: Colors.white30)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: const BorderSide(color: Colors.white30),
+    ),
     clipBehavior: Clip.antiAlias,
     child: SizedBox(
       height: _headerHeight,
       child: TextField(
         controller: _query,
-        onTap: () => setState(() => _searchOpen = true),
+        autofocus: true,
         onChanged: _searchChanged,
         onTapOutside: (_) {},
         textInputAction: TextInputAction.search,
@@ -392,7 +507,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
         data: ThemeData.dark(),
         child: StatusView(
           title: tr('短剧'),
-          message: _error.isEmpty ? tr('暂无短剧') : _error,
+          message: _error.isNotEmpty ? _error : tr('暂无短剧'),
           action: _error.isEmpty ? null : tr('重试'),
           onAction: _error.isEmpty ? null : () => _load(),
         ),
@@ -437,6 +552,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   static const _tailTolerance = Duration(seconds: 2);
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _playClock = Stopwatch();
+  late final _danmaku = DanmakuController(widget.repo);
   Player? _player;
   VideoController? _controller;
   PlaybackPlan? _plan;
@@ -483,6 +599,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     _appActive =
         WidgetsBinding.instance.lifecycleState == null ||
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    _applyDanmakuSettings();
     if (widget.active) unawaited(_prepare());
   }
 
@@ -490,6 +607,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   void didUpdateWidget(covariant _ShortItem old) {
     super.didUpdateWidget(old);
     if (widget.active == old.active) return;
+    _applyDanmakuSettings();
+    _syncDanmaku();
     if (widget.active && _player == null && !_loading && _error == null) {
       unawaited(_prepare());
     } else {
@@ -500,7 +619,54 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appActive = state == AppLifecycleState.resumed;
+    _syncDanmaku();
     _syncPlay();
+  }
+
+  void _applyDanmakuSettings() {
+    final prefs = widget.store.playbackPreferences;
+    _danmaku.setEnabled(widget.options.danmaku ?? prefs.danmaku);
+    _danmaku.setBlockedWords(prefs.danmakuWords);
+    _danmaku.setMergeWindow(prefs.danmakuMerge);
+  }
+
+  void _syncDanmaku() => _danmaku.update(
+    position: _position,
+    duration: _duration,
+    speed: widget.options.rate,
+    playing: _playing && !_userPaused,
+    buffering: _buffering || _loading,
+    foreground: _visible && _appActive,
+    available: _hasFrame && !_ended && _error == null,
+  );
+
+  void _toggleDanmaku() {
+    final enabled =
+        !(widget.options.danmaku ?? widget.store.playbackPreferences.danmaku);
+    setState(() => widget.options.danmaku = enabled);
+    _applyDanmakuSettings();
+    _syncDanmaku();
+    if (enabled && _plan != null && !_danmaku.supported) {
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(tr('本集暂不支持弹幕'))));
+    }
+  }
+
+  Future<void> _comments() async {
+    final episodes = _detail?.episodes;
+    final episode = episodes != null && _episodeIndex < episodes.length
+        ? episodes[_episodeIndex]
+        : null;
+    await _showShortSheet<void>(
+      context,
+      (_) => ShortCommentsSheet(
+        dramaId: widget.drama.id,
+        episodeId: episode?.number.toString() ?? '${_episodeIndex + 1}',
+        title: episode?.label ?? tr('第 {0} 集', [_episodeIndex + 1]),
+      ),
+      keyboardAware: true,
+    );
   }
 
   void _syncPlay() {
@@ -524,6 +690,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     _player = null;
     _controller = null;
     _plan = null;
+    _danmaku.setPlan(null);
     final subscriptions = _subscriptions.toList();
     _subscriptions.clear();
     try {
@@ -538,6 +705,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   void dispose() {
     _generation++;
     WidgetsBinding.instance.removeObserver(this);
+    _danmaku.dispose();
     unawaited(_detachPlayer().catchError((Object _) {}));
     super.dispose();
   }
@@ -589,6 +757,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         return;
       }
       _plan = plan;
+      _danmaku.setPlan(plan);
       if (plan.url.isEmpty) throw StateError(tr('播放地址不可用'));
       final player = Player(configuration: const PlayerConfiguration());
       final controller = VideoController(player);
@@ -629,10 +798,12 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             .then((_) {
               if (_current(generation) && !_hasFrame) {
                 setState(() => _hasFrame = true);
+                _syncDanmaku();
               }
             })
             .catchError((Object _) {}),
       );
+      _syncDanmaku();
       if (_error == null) _syncPlay();
     } catch (e) {
       if (_current(generation)) {
@@ -650,10 +821,14 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       player.stream.position.listen((value) {
         if (_current(generation) && !_loading && !_ended && _error == null) {
           setState(() => _position = value);
+          _syncDanmaku();
         }
       }),
       player.stream.duration.listen((value) {
-        if (_current(generation)) setState(() => _duration = value);
+        if (_current(generation)) {
+          setState(() => _duration = value);
+          _syncDanmaku();
+        }
       }),
       player.stream.playing.listen((value) {
         if (!_current(generation)) return;
@@ -663,6 +838,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
           _playClock.stop();
         }
         setState(() => _playing = value);
+        _syncDanmaku();
       }),
       player.stream.buffering.listen((value) {
         if (!_current(generation)) return;
@@ -672,10 +848,12 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
           _playClock.stop();
         }
         setState(() => _buffering = value);
+        _syncDanmaku();
       }),
       player.stream.error.listen((_) {
         if (!_current(generation) || _ended) return;
         setState(() => _error = tr('视频加载失败'));
+        _syncDanmaku();
         unawaited(player.pause().catchError((Object _) {}));
       }),
       player.stream.completed.listen((completed) {
@@ -712,6 +890,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             _position = _seekAnchor + _elapsedMedia;
             _error = tr('视频提前结束');
           });
+          _syncDanmaku();
           return;
         }
         setState(() {
@@ -719,6 +898,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
           _playing = false;
           _position = _duration;
         });
+        _syncDanmaku();
         if (_shouldAdvance) unawaited(_prepare(episode: _episodeIndex + 1));
       }),
     ]);
@@ -740,6 +920,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     if (_player == null) return;
     _userPaused = !_userPaused;
     setState(() {});
+    _syncDanmaku();
     _syncPlay();
   }
 
@@ -755,6 +936,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       _position = target;
       _ended = false;
     });
+    _danmaku.beginSeek();
     _seekAnchor = target;
     _ratedMillis = 0;
     _playClock.reset();
@@ -764,6 +946,11 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       if (_current(generation)) {
         _seekAnchor = player.state.position;
         setState(() => _position = _seekAnchor);
+      }
+    } finally {
+      if (_current(generation)) {
+        _danmaku.endSeek(_position);
+        _syncDanmaku();
       }
     }
   }
@@ -789,6 +976,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     _ratedMillis += _playClock.elapsedMilliseconds * widget.options.rate;
     _playClock.reset();
     setState(() => widget.options.rate = rate);
+    _syncDanmaku();
     unawaited(_player?.setRate(rate).catchError((Object _) {}));
   }
 
@@ -914,6 +1102,16 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             fit: widget.options.fill ? BoxFit.cover : BoxFit.contain,
             pauseUponEnteringBackgroundMode: false,
           ),
+        if (widget.active && _danmaku.supported)
+          Positioned.fill(
+            top: MediaQuery.paddingOf(context).top + _headerHeight + 8,
+            child: DanmakuOverlay(
+              controller: _danmaku,
+              video: null,
+              style: DanmakuStyle.of(widget.store.playbackPreferences),
+              topLimit: 0,
+            ),
+          ),
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -965,25 +1163,6 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
               child: BackButton(
                 color: Colors.white,
                 onPressed: () => widget.onExpand?.call(false),
-              ),
-            ),
-          ),
-        if (plan != null && plan.quality > 0)
-          Positioned(
-            top: 0,
-            right: _headerInset,
-            child: SafeArea(
-              bottom: false,
-              child: SizedBox(
-                width: _qualityWidth,
-                child: _chip(
-                  label: plan.quality >= 1080
-                      ? 'FHD'
-                      : plan.quality >= 720
-                      ? 'HD'
-                      : 'SD',
-                  onTap: plan.qualities.length > 1 ? _pickQuality : null,
-                ),
               ),
             ),
           ),
@@ -1063,6 +1242,17 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
               return Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (plan != null && plan.quality > 0) ...[
+                    _chip(
+                      label: plan.quality >= 1080
+                          ? 'FHD'
+                          : plan.quality >= 720
+                          ? 'HD'
+                          : 'SD',
+                      onTap: plan.qualities.length > 1 ? _pickQuality : null,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   _action(
                     favorite
                         ? Icons.favorite_rounded
@@ -1070,6 +1260,23 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                     favorite ? tr('已追') : tr('追剧'),
                     _favorite,
                     color: favorite ? _gold : Colors.white,
+                  ),
+                  const SizedBox(height: 8),
+                  _action(
+                    Icons.chat_bubble_outline_rounded,
+                    tr('评论'),
+                    _comments,
+                  ),
+                  const SizedBox(height: 8),
+                  _action(
+                    Icons.subtitles_outlined,
+                    tr('弹幕'),
+                    _toggleDanmaku,
+                    color:
+                        (widget.options.danmaku ??
+                            widget.store.playbackPreferences.danmaku)
+                        ? _gold
+                        : Colors.white,
                   ),
                   const SizedBox(height: 8),
                   _action(Icons.more_horiz_rounded, tr('更多'), _more),
@@ -1279,6 +1486,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
 }
 
 class _ShortPlaybackOptions {
+  bool? danmaku;
   bool preferHd = true;
   bool fill = false;
   double rate = 1;
@@ -1291,49 +1499,57 @@ const _shortRates = [.5, .75, 1.0, 1.25, 1.5, 2.0];
 String _rateLabel(double rate) =>
     '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
 
-Future<T?> _showShortSheet<T>(BuildContext context, WidgetBuilder builder) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black38,
-      builder: (context) => SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(8, 8, 8, 12),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(32),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xedebe8e2),
-                border: Border.all(color: Colors.white70),
-                borderRadius: BorderRadius.circular(32),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: const Color(0xffa2a19c),
-                        borderRadius: BorderRadius.circular(3),
-                      ),
+Future<T?> _showShortSheet<T>(
+  BuildContext context,
+  WidgetBuilder builder, {
+  bool keyboardAware = false,
+}) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: Colors.transparent,
+  barrierColor: Colors.black38,
+  builder: (context) => Padding(
+    padding: EdgeInsets.only(
+      bottom: keyboardAware ? MediaQuery.viewInsetsOf(context).bottom : 0,
+    ),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(32),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xedebe8e2),
+              border: Border.all(color: Colors.white70),
+              borderRadius: BorderRadius.circular(32),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 15),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xffa2a19c),
+                      borderRadius: BorderRadius.circular(3),
                     ),
-                    const SizedBox(height: 8),
-                    builder(context),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: 8),
+                  builder(context),
+                ],
               ),
             ),
           ),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 class _ShortClose extends StatelessWidget {
   const _ShortClose();
