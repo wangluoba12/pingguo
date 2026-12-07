@@ -28,12 +28,11 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   bool _more = false;
   String _error = '';
   int _active = 0;
-  int _nextPage = 1;
   String? _sourceId;
 
   String get _source {
     if (_sourceId != null) return _sourceId!;
-    if (SourceSite.isAvailable(hongguoSourceId)) return hongguoSourceId;
+    if (SourceSite.isAvailable('hongguo')) return 'hongguo';
     final sites = SourceSite.values;
     return sites.isEmpty ? '' : sites.first.id;
   }
@@ -67,7 +66,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
         return;
       }
       _sourceId = source;
-      final result = await _repo.catalog(source, page: more ? _nextPage : 1, force: !more);
+      final result = await _repo.recommendations(source, 'home_feed', more: more, force: !more);
       if (!mounted) return;
       setState(() {
         if (more) {
@@ -80,7 +79,6 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
             ..addAll(result.items);
         }
         _more = result.hasMore;
-        _nextPage = result.page + 1;
       });
     } catch (e) {
       if (!mounted) return;
