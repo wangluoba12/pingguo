@@ -175,6 +175,7 @@ abstract class AppRepository {
     String genre, {
     bool more = false,
     bool force = false,
+    String lane = '',
   }) async => throw AppFailure(tr('当前环境不支持推荐'));
   Future<List<RankingBoard>> rankingBoards() async => const [];
   Future<RankingPage> rankings(
@@ -476,16 +477,22 @@ class NativeRepository extends AppRepository {
     String genre, {
     bool more = false,
     bool force = false,
+    String lane = '',
   }) async {
     _authorize(source, browse: true);
     return CatalogPage.fromJson(
-      await _read('recommendations-$source-$genre', {
-        'action': 'recommendations',
-        'source': source,
-        'category': genre,
-        'command': more ? 'more' : '',
-        'force': force,
-      }),
+      await _read(
+        lane.isEmpty
+            ? 'recommendations-$source-$genre'
+            : '$lane-recommendations-$source-$genre',
+        {
+          'action': 'recommendations',
+          'source': source,
+          'category': genre,
+          'command': more ? 'more' : '',
+          'force': force,
+        },
+      ),
     );
   }
 
@@ -669,9 +676,7 @@ class NativeRepository extends AppRepository {
   @override
   Future<AppUpdate?> checkUpdate(String version) async {
     final result = await _call({'action': 'checkUpdate', 'version': version});
-    return result['available'] == true
-        ? AppUpdate.fromJson(result)
-        : null;
+    return result['available'] == true ? AppUpdate.fromJson(result) : null;
   }
 
   @override
@@ -1152,7 +1157,8 @@ class NativeRepository extends AppRepository {
   }) async => CatalogPage.fromJson(
     await _read(
       switch ((query.isEmpty, lane.isEmpty)) {
-        (false, _) => 'catalog-$source-search',
+        (false, false) => '$lane-catalog-$source-search',
+        (false, true) => 'catalog-$source-search',
         (true, true) => 'catalog-$source',
         (true, false) => 'catalog-$source-$lane',
       },

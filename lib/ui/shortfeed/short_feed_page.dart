@@ -18,6 +18,10 @@ import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/status_view.dart';
 
+const _headerHeight = 44.0;
+const _headerInset = 14.0;
+const _qualityWidth = 54.0;
+
 class ShortFeedPage extends StatefulWidget {
   const ShortFeedPage({
     super.key,
@@ -36,6 +40,81 @@ class ShortFeedPage extends StatefulWidget {
 class _ShortFeedPageState extends State<ShortFeedPage> {
   late final AppRepository _repo = AppScope.of(context).repository;
   final PageController _pager = PageController();
+  final _query = TextEditingController();
+  Timer? _debounce;
+  int _searchRevision = 0;
+  bool _searchOpen = false;
+  bool _searchBusy = false;
+  bool _searchError = false;
+  List<Drama> _matches = const [];
+
+  void _searchChanged(String input) {
+    _debounce?.cancel();
+    final revision = ++_searchRevision;
+    final query = input.trim();
+    setState(() {
+      _searchBusy = query.isNotEmpty;
+      _searchError = false;
+      _matches = const [];
+    });
+    if (query.isNotEmpty) {
+      _debounce = Timer(
+        const Duration(milliseconds: 320),
+        () => unawaited(_search(query, revision)),
+      );
+    }
+  }
+
+  Future<void> _search(String query, int revision) async {
+    try {
+      final page = await _repo.catalog(
+        'hongguo',
+        query: query,
+        lane: 'short-feed',
+      );
+      if (!mounted || revision != _searchRevision) return;
+      final seen = <String>{};
+      setState(() {
+        _matches = page.items
+            .where((item) => item.source == 'hongguo' && seen.add(item.id))
+            .toList();
+        _searchBusy = false;
+      });
+    } catch (_) {
+      if (!mounted || revision != _searchRevision) return;
+      setState(() {
+        _searchError = true;
+        _searchBusy = false;
+      });
+    }
+  }
+
+  void _closeSearch() {
+    _debounce?.cancel();
+    _searchRevision++;
+    FocusScope.of(context).unfocus();
+    _query.clear();
+    setState(() {
+      _searchOpen = false;
+      _matches = const [];
+    });
+  }
+
+  void _selectResult(Drama drama) {
+    var index = _items.indexWhere((item) => item.id == drama.id);
+    if (index < 0) {
+      index = _items.length;
+      _items.add(drama);
+    }
+    _active = index;
+    _closeSearch();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _pager.hasClients && _active == index) {
+        _pager.jumpToPage(index);
+      }
+    });
+  }
+
   final List<Drama> _items = [];
   bool _loading = false;
   bool _loadingMore = false;
@@ -61,13 +140,15 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_initialized) return;
+    if (_initialized || !ShellTabActivity.of(context)) return;
     _initialized = true;
     unawaited(_load());
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
     _pager.dispose();
     super.dispose();
   }
@@ -86,15 +167,24 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       if (!SourceSite.isAvailable('hongguo')) {
         throw StateError(tr('红果站源不可用'));
       }
-      final result = await _repo.recommendations(
+      Future<CatalogPage> request() => _repo.recommendations(
         'hongguo',
         'home_feed',
         more: more,
         force: !more,
+        lane: 'short-feed',
       );
+      CatalogPage result;
+      try {
+        result = await request();
+      } catch (error) {
+        if (more || !error.toString().contains('context canceled')) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+        if (!mounted) return;
+        result = await request();
+      }
       if (!mounted) return;
       setState(() {
-        if (!more) _items.clear();
         for (final item in result.items) {
           if (item.source == 'hongguo' && !_items.any((d) => d.id == item.id)) {
             _items.add(item);
@@ -102,8 +192,10 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
         }
         _hasMore = result.hasMore;
       });
-    } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+    } catch (_) {
+      if (mounted && !more) {
+        setState(() => _error = tr('短剧加载失败，请重试'));
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -133,7 +225,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
               PageView.builder(
                 controller: _pager,
                 scrollDirection: Axis.vertical,
-                physics: _swipeEpisodes
+                physics: (_searchOpen || _swipeEpisodes)
                     ? const NeverScrollableScrollPhysics()
                     : null,
                 itemCount: _items.length,
@@ -148,7 +240,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
                   drama: _items[index],
                   repo: _repo,
                   store: widget.store,
-                  active: visible && index == _active,
+                  active: visible && !_searchOpen && index == _active,
                   expanded: widget.expanded,
                   onExpand: widget.onExpand,
                   swipeEpisodes: _swipeEpisodes,
@@ -162,57 +254,31 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
                       .toList(),
                 ),
               ),
+            if (!widget.expanded && _searchOpen)
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: _closeSearch,
+                  child: const ColoredBox(color: Color(0x66000000)),
+                ),
+              ),
             if (!widget.expanded)
               Positioned(
                 top: 0,
-                left: 14,
-                right: 78,
-                child: SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Material(
-                      color: const Color(0xb9212125),
-                      shape: const StadiumBorder(
-                        side: BorderSide(color: Colors.white30),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => openSearch(
-                          context,
-                          widget.store,
-                          SourceSite.byId('hongguo'),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 11,
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.search_rounded,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  tr('搜索红果短剧'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                left: _headerInset,
+                right: _headerInset + _qualityWidth + 8,
+                child: SafeArea(bottom: false, child: _searchBar()),
+              ),
+            if (!widget.expanded &&
+                _searchOpen &&
+                _query.text.trim().isNotEmpty)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + _headerHeight + 8,
+                bottom: 0,
+                left: _headerInset,
+                right: _headerInset + _qualityWidth + 8,
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: _searchPanel(),
                 ),
               ),
           ],
@@ -221,14 +287,115 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
     );
   }
 
+  Widget _searchBar() => Material(
+    color: _searchOpen ? const Color(0xff242428) : const Color(0xb9212125),
+    shape: const StadiumBorder(side: BorderSide(color: Colors.white30)),
+    clipBehavior: Clip.antiAlias,
+    child: SizedBox(
+      height: _headerHeight,
+      child: TextField(
+        controller: _query,
+        onTap: () => setState(() => _searchOpen = true),
+        onChanged: _searchChanged,
+        onTapOutside: (_) {},
+        textInputAction: TextInputAction.search,
+        style: const TextStyle(color: Colors.white, fontSize: 14),
+        cursorColor: Colors.white,
+        textAlignVertical: TextAlignVertical.center,
+        decoration: InputDecoration(
+          filled: false,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: const EdgeInsets.only(right: 12),
+          hintText: tr('搜索红果短剧'),
+          hintStyle: const TextStyle(color: Colors.white70, fontSize: 14),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            color: Colors.white,
+            size: 20,
+          ),
+          suffixIcon: _searchOpen
+              ? IconButton(
+                  onPressed: _closeSearch,
+                  tooltip: tr('关闭'),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
+                )
+              : null,
+        ),
+      ),
+    ),
+  );
+
+  Widget _searchPanel() => Material(
+    color: const Color(0xff242428),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: const BorderSide(color: Colors.white24),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: _matches.isNotEmpty
+        ? ListView.separated(
+            padding: EdgeInsets.zero,
+            primary: false,
+            shrinkWrap: true,
+            itemCount: _matches.length,
+            separatorBuilder: (_, _) =>
+                const Divider(height: 1, color: Colors.white12),
+            itemBuilder: (context, index) {
+              final item = _matches[index];
+              return ListTile(
+                title: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                trailing: const Icon(
+                  Icons.play_circle_outline_rounded,
+                  color: Colors.white70,
+                ),
+                onTap: () => _selectResult(item),
+              );
+            },
+          )
+        : SizedBox(
+            width: double.infinity,
+            height: 58,
+            child: Center(
+              child: _searchBusy
+                  ? const _ShortLoading()
+                  : _searchError
+                  ? TextButton(
+                      onPressed: () => _searchChanged(_query.text),
+                      child: Text(
+                        tr('搜索失败，点击重试'),
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    )
+                  : Text(
+                      tr('没有找到相关短剧'),
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+            ),
+          ),
+  );
+
   Widget _empty() {
     if (_loading) return const Center(child: _ShortLoading());
     return Center(
-      child: StatusView(
-        title: tr('短剧'),
-        message: _error.isEmpty ? tr('暂无短剧') : _error,
-        action: _error.isEmpty ? null : tr('重试'),
-        onAction: _error.isEmpty ? null : () => _load(),
+      child: Theme(
+        data: ThemeData.dark(),
+        child: StatusView(
+          title: tr('短剧'),
+          message: _error.isEmpty ? tr('暂无短剧') : _error,
+          action: _error.isEmpty ? null : tr('重试'),
+          onAction: _error.isEmpty ? null : () => _load(),
+        ),
       ),
     );
   }
@@ -804,16 +971,19 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         if (plan != null && plan.quality > 0)
           Positioned(
             top: 0,
-            right: 12,
+            right: _headerInset,
             child: SafeArea(
               bottom: false,
-              child: _chip(
-                label: plan.quality >= 1080
-                    ? 'FHD'
-                    : plan.quality >= 720
-                    ? 'HD'
-                    : 'SD',
-                onTap: plan.qualities.length > 1 ? _pickQuality : null,
+              child: SizedBox(
+                width: _qualityWidth,
+                child: _chip(
+                  label: plan.quality >= 1080
+                      ? 'FHD'
+                      : plan.quality >= 720
+                      ? 'HD'
+                      : 'SD',
+                  onTap: plan.qualities.length > 1 ? _pickQuality : null,
+                ),
               ),
             ),
           ),
