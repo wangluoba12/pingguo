@@ -10,6 +10,12 @@ import 'ranking_models.dart';
 import 'source_catalog.dart';
 
 const recommendTab = CatalogCategory('app:recommend', '推荐');
+const exploreSourceId = 'maccms';
+
+SourceSite? exploreSource(LocalStore store) =>
+    store.canBrowse && store.allowsSource(exploreSourceId)
+    ? SourceSite.byId(exploreSourceId)
+    : null;
 
 CatalogCategory rankingTab(RankingBoard board) =>
     CatalogCategory('app:rank:${board.id}', board.name);
@@ -90,16 +96,16 @@ class ExploreFeed extends ChangeNotifier {
   }
 
   void _open() {
-    final id = store.source;
-    if (id == _catalog?.source.id) return;
+    final next = exploreSource(store);
+    if (next?.id == _catalog?.source.id) return;
     unawaited(repository.cancelCatalog());
     unawaited(repository.cancelRecommendations());
     _dropFeeds();
-    if (id.isEmpty) {
+    if (next == null) {
       _catalog = null;
       return;
     }
-    final catalog = _catalog = SourceCatalog(repository, SourceSite.byId(id));
+    final catalog = _catalog = SourceCatalog(repository, next);
     _select(catalog.recommends ? recommendTab : CatalogCategory.all);
     unawaited(_loadCategories(catalog));
   }

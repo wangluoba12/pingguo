@@ -6,11 +6,11 @@ import 'package:flutter/services.dart';
 
 import '../../app_language.dart';
 import '../../download_converter.dart';
+import '../../explore_feed.dart';
 import '../../merge_queue.dart';
 import '../../download_overview.dart';
 import '../../follow_updater.dart';
 import '../../local_store.dart';
-import '../../models.dart';
 import '../app_scope.dart';
 import '../explore/explore_page.dart';
 import '../explore/source_actions.dart';
@@ -113,6 +113,7 @@ class AppShellState extends State<AppShell> {
   final _header = FocusNode();
   final _televisionTabs = GlobalKey();
   final _explore = GlobalKey<ExplorePageState>();
+  final _shortFeed = GlobalKey<ShortFeedPageState>();
   static const _revealVelocity = 400.0;
   final _barsShown = ValueNotifier(true);
   final _scrollClock = Stopwatch()..start();
@@ -241,10 +242,19 @@ class AppShellState extends State<AppShell> {
   }
 
   void _tap(AppTab tab) {
-    if (tab != _tab) return _select(tab);
+    if (tab != _tab) {
+      _select(tab);
+      if (tab == AppTab.short) _refreshShortFeed();
+      return;
+    }
     final navigator = _navigator;
     if (navigator != null && navigator.canPop()) {
       return navigator.popUntil((route) => route.isFirst);
+    }
+    if (tab == AppTab.short) {
+      final feed = _shortFeed.currentState;
+      if (feed != null) unawaited(feed.refresh());
+      return;
     }
     if (tab == AppTab.explore) return _explore.currentState?.reselect();
     for (final position in _tabScrolls[tab.index].positions) {
@@ -257,6 +267,14 @@ class AppShellState extends State<AppShell> {
         ),
       );
     }
+  }
+
+  void _refreshShortFeed() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tab != AppTab.short) return;
+      final feed = _shortFeed.currentState;
+      if (feed != null) unawaited(feed.refresh());
+    });
   }
 
   void _mergeFinished(MergeTask task) {
@@ -327,6 +345,7 @@ class AppShellState extends State<AppShell> {
     AppTab.short => ValueListenableBuilder<bool>(
       valueListenable: _shortExpanded,
       builder: (_, expanded, _) => ShortFeedPage(
+        key: _shortFeed,
         store: widget.store,
         expanded: expanded,
         onExpand: _setShortExpanded,
@@ -480,10 +499,10 @@ class AppShellState extends State<AppShell> {
       ],
     );
     final store = widget.store;
-    if (!store.canBrowse || store.source.isEmpty) {
+    final source = exploreSource(store);
+    if (source == null) {
       return SizedBox(height: 48, child: tabs);
     }
-    final source = SourceSite.byId(store.source);
     return SourceBar(
       source: source.name,
       televisionLeading: tabs,

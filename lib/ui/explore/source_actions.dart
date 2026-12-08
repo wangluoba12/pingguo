@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app_language.dart';
+import '../../explore_feed.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../search/search_page.dart';
@@ -9,13 +10,13 @@ import '../shell/app_shell.dart';
 import '../widgets/choice_panel.dart';
 
 Future<void> pickSource(BuildContext anchor, LocalStore store) async {
-  final value = await showChoicePanel<String>(
+  final source = exploreSource(store);
+  if (source == null) return;
+  await showChoicePanel<String>(
     context: anchor,
     title: tr('全部站源'),
-    options: [
-      for (final source in store.sources) ChoiceOption(source.id, source.name),
-    ],
-    selected: store.source,
+    options: [ChoiceOption(source.id, source.name)],
+    selected: source.id,
     grid: ChoiceGrid.sources,
     action: store.profile.admin
         ? (
@@ -26,15 +27,6 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
           )
         : null,
   );
-  if (value == null || value == store.source) return;
-  try {
-    await store.setSource(value);
-  } catch (_) {
-    if (!anchor.mounted) return;
-    ScaffoldMessenger.maybeOf(
-      anchor,
-    )?.showSnackBar(SnackBar(content: Text(tr('未能切换站源，请重试'))));
-  }
 }
 
 Future<void> openSearch(

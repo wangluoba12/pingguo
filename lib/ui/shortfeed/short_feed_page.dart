@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app_language.dart';
 import '../../core_bridge.dart';
@@ -47,10 +48,10 @@ class ShortFeedPage extends StatefulWidget {
   final LocalStore store;
 
   @override
-  State<ShortFeedPage> createState() => _ShortFeedPageState();
+  ShortFeedPageState createState() => ShortFeedPageState();
 }
 
-class _ShortFeedPageState extends State<ShortFeedPage> {
+class ShortFeedPageState extends State<ShortFeedPage> {
   late final AppRepository _repo = AppScope.of(context).repository;
   final PageController _pager = PageController(keepPage: false);
   final _query = TextEditingController();
@@ -59,22 +60,51 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
   bool _searchOpen = false;
   _ShortChannel _channel = _ShortChannel.recommended;
   int _feedRevision = 0;
+  int _feedViewRevision = 0;
   int _nextPage = 1;
+  final _lastShown = <_ShortChannel, String>{};
+  final _feedPreferences = SharedPreferencesAsync();
+  final _openedChannels = <_ShortChannel>{};
+  double _headerPullDistance = 0;
 
-  void _chooseChannel(_ShortChannel channel) {
-    if (_channel == channel) return;
+  Future<void> refresh() {
+    if (_searchOpen) _closeSearch();
+    return _refreshChannel(_channel);
+  }
+
+  Future<void> _refreshChannel(_ShortChannel channel) async {
+    final changed = _channel != channel;
+    if (!changed && _loading) return;
+    if (_active >= 0 && _active < _items.length) {
+      _lastShown[_channel] = _items[_active].id;
+    }
     setState(() {
       _channel = channel;
       _feedRevision++;
-      _nextPage = 1;
-      _active = 0;
-      _items.clear();
-      _hasMore = false;
       _loading = false;
       _loadingMore = false;
-      _error = '';
+      if (changed) {
+        _active = 0;
+        _items.clear();
+        _nextPage = 1;
+        _hasMore = false;
+      }
     });
-    unawaited(_load());
+    final revision = _feedRevision;
+    final refreshed = await _load();
+    if (!mounted ||
+        revision != _feedRevision ||
+        !ShellTabActivity.of(context)) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(tr(refreshed ? '已刷新短剧' : '刷新失败，暂未换到新短剧')),
+        duration: const Duration(milliseconds: 1500),
+      ),
+    );
   }
 
   bool _searchBusy = false;
@@ -186,13 +216,13 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
     super.dispose();
   }
 
-  Future<void> _load({bool more = false}) async {
+  Future<bool> _load({bool more = false}) async {
     if (_loading || _loadingMore || (more && !_hasMore)) {
-      return;
+      return false;
     }
     final revision = _feedRevision;
     final channel = _channel;
-    final page = _nextPage;
+    final page = more ? _nextPage : 1;
     setState(() {
       if (more) {
         _loadingMore = true;
@@ -226,23 +256,94 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       } catch (error) {
         if (more || !error.toString().contains('context canceled')) rethrow;
         await Future<void>.delayed(const Duration(milliseconds: 350));
-        if (!mounted || revision != _feedRevision) return;
+        if (!mounted || revision != _feedRevision) return false;
         result = await request();
       }
-      if (!mounted || revision != _feedRevision) return;
-      setState(() {
-        for (final item in result.items) {
-          if (item.source == 'hongguo' && !_items.any((d) => d.id == item.id)) {
-            _items.add(item);
-          }
+      if (!mounted || revision != _feedRevision) return false;
+      if (!more && _items.isNotEmpty && !result.fresh) return false;
+      final seen = <String>{
+        if (more)
+          for (final item in _items) item.id,
+      };
+      List<Drama> unique(CatalogPage data) => data.items
+          .where((item) => item.source == 'hongguo' && seen.add(item.id))
+          .toList();
+      final batch = unique(result);
+      final preferenceKey = 'short_feed_first_${channel.name}';
+      String? previous;
+      var nextPage = page + 1;
+      if (!more) {
+        final firstOpen = !_openedChannels.contains(channel);
+        previous = _lastShown[channel];
+        if (firstOpen) {
+          try {
+            previous = await _feedPreferences.getString(preferenceKey);
+          } catch (_) {}
         }
+        if (!mounted || revision != _feedRevision) return false;
+        if (result.hasMore && result.fresh && batch.length < 2) {
+          try {
+            final moreResult = channel == _ShortChannel.recommended
+                ? await _repo.recommendations(
+                    'hongguo',
+                    'home_feed',
+                    more: true,
+                    lane: 'short-feed',
+                  )
+                : await _repo.catalog(
+                    'hongguo',
+                    category: channel.category,
+                    page: nextPage,
+                    lane: 'short-feed-${channel.name}',
+                  );
+            if (!mounted || revision != _feedRevision) return false;
+            if (moreResult.fresh) {
+              batch.addAll(unique(moreResult));
+              result = moreResult;
+              nextPage++;
+            }
+          } catch (_) {}
+        }
+        if (!mounted || revision != _feedRevision) return false;
+        if (batch.isEmpty) {
+          if (_items.isEmpty) setState(() => _error = tr('暂无可刷新的短剧，请重试'));
+          return false;
+        }
+        if (_items.isNotEmpty &&
+            batch.length == 1 &&
+            batch.first.id == previous) {
+          return false;
+        }
+        batch.shuffle();
+        if (batch.length > 1 && batch.first.id == previous) {
+          batch.add(batch.removeAt(0));
+        }
+        if (firstOpen) {
+          _openedChannels.add(channel);
+          unawaited(
+            _feedPreferences
+                .setString(preferenceKey, batch.first.id)
+                .catchError((Object _) {}),
+          );
+        }
+      }
+      setState(() {
+        if (!more) {
+          _items.clear();
+          _active = 0;
+          _feedViewRevision++;
+        }
+        _items.addAll(batch);
         _hasMore = result.hasMore;
-        _nextPage = page + 1;
+        _nextPage = nextPage;
       });
+      return result.fresh &&
+          (more || (batch.isNotEmpty && batch.first.id != previous));
     } catch (_) {
       if (mounted && revision == _feedRevision && !more) {
         setState(() => _error = tr('短剧加载失败，请重试'));
       }
+      return false;
     } finally {
       if (mounted && revision == _feedRevision) {
         setState(() {
@@ -266,42 +367,64 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            if (_items.isEmpty)
-              _empty()
-            else
-              PageView.builder(
-                key: ValueKey(_feedRevision),
-                controller: _pager,
-                scrollDirection: Axis.vertical,
-                physics: (_searchOpen || _swipeEpisodes)
-                    ? const NeverScrollableScrollPhysics()
-                    : null,
-                itemCount: _items.length,
-                onPageChanged: (index) {
-                  setState(() => _active = index);
-                  if (index >= _items.length - 3 && _hasMore) {
-                    unawaited(_load(more: true));
-                  }
-                },
-                itemBuilder: (context, index) => _ShortItem(
-                  key: ValueKey(_items[index].id),
-                  drama: _items[index],
-                  repo: _repo,
-                  store: widget.store,
-                  active: visible && !_searchOpen && index == _active,
-                  expanded: widget.expanded,
-                  onExpand: widget.onExpand,
-                  swipeEpisodes: _swipeEpisodes,
-                  onSwipeMode: () =>
-                      setState(() => _swipeEpisodes = !_swipeEpisodes),
-                  onMoveDrama: _moveDrama,
-                  options: _options,
-                  related: _items
-                      .where((item) => item.id != _items[index].id)
-                      .take(8)
-                      .toList(),
-                ),
-              ),
+            RefreshIndicator(
+              onRefresh: refresh,
+              notificationPredicate: (notification) =>
+                  notification.depth == 0 && !_searchOpen && !_swipeEpisodes,
+              edgeOffset: widget.expanded
+                  ? 0
+                  : MediaQuery.paddingOf(context).top + _headerHeight,
+              color: Colors.white,
+              backgroundColor: const Color(0xff242428),
+              child: _items.isEmpty
+                  ? CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: ClampingScrollPhysics(),
+                      ),
+                      slivers: [
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: _empty(),
+                        ),
+                      ],
+                    )
+                  : PageView.builder(
+                      key: ValueKey(_feedViewRevision),
+                      controller: _pager,
+                      scrollDirection: Axis.vertical,
+                      physics: (_searchOpen || _swipeEpisodes)
+                          ? const NeverScrollableScrollPhysics()
+                          : const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
+                            ),
+                      itemCount: _items.length,
+                      onPageChanged: (index) {
+                        setState(() => _active = index);
+                        if (index >= _items.length - 3 && _hasMore) {
+                          unawaited(_load(more: true));
+                        }
+                      },
+                      itemBuilder: (context, index) => _ShortItem(
+                        key: ValueKey(_items[index].id),
+                        drama: _items[index],
+                        repo: _repo,
+                        store: widget.store,
+                        active: visible && !_searchOpen && index == _active,
+                        expanded: widget.expanded,
+                        onExpand: widget.onExpand,
+                        swipeEpisodes: _swipeEpisodes,
+                        onSwipeMode: () =>
+                            setState(() => _swipeEpisodes = !_swipeEpisodes),
+                        onMoveDrama: _moveDrama,
+                        onPullRefresh: index == 0 ? refresh : null,
+                        options: _options,
+                        related: _items
+                            .where((item) => item.id != _items[index].id)
+                            .take(8)
+                            .toList(),
+                      ),
+                    ),
+            ),
             if (!widget.expanded && _searchOpen)
               Positioned.fill(
                 child: GestureDetector(
@@ -340,39 +463,48 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
 
   Widget _channelBar() => SizedBox(
     height: _headerHeight,
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 48),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 240),
-              child: Row(
-                children: [
-                  for (final channel in _ShortChannel.values)
-                    Expanded(child: _channelButton(channel)),
-                ],
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragStart: (_) => _headerPullDistance = 0,
+      onVerticalDragUpdate: (event) =>
+          _headerPullDistance += event.primaryDelta ?? 0,
+      onVerticalDragEnd: (_) {
+        if (_headerPullDistance >= 36) unawaited(refresh());
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 48),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 240),
+                child: Row(
+                  children: [
+                    for (final channel in _ShortChannel.values)
+                      Expanded(child: _channelButton(channel)),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        Align(
-          alignment: Alignment.centerRight,
-          child: SizedBox(
-            width: 48,
-            child: IconButton(
-              tooltip: tr('搜索红果短剧'),
-              onPressed: () => setState(() => _searchOpen = true),
-              icon: const Icon(
-                Icons.search_rounded,
-                color: Colors.white,
-                shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+          Align(
+            alignment: Alignment.centerRight,
+            child: SizedBox(
+              width: 48,
+              child: IconButton(
+                tooltip: tr('搜索红果短剧'),
+                onPressed: () => setState(() => _searchOpen = true),
+                icon: const Icon(
+                  Icons.search_rounded,
+                  color: Colors.white,
+                  shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 
@@ -382,7 +514,7 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
       selected: selected,
       button: true,
       child: InkWell(
-        onTap: () => _chooseChannel(channel),
+        onTap: () => unawaited(_refreshChannel(channel)),
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
         overlayColor: WidgetStateProperty.resolveWith(
@@ -547,6 +679,7 @@ class _ShortItem extends StatefulWidget {
     required this.swipeEpisodes,
     required this.onSwipeMode,
     required this.onMoveDrama,
+    this.onPullRefresh,
     required this.options,
     required this.related,
   });
@@ -559,6 +692,7 @@ class _ShortItem extends StatefulWidget {
   final bool swipeEpisodes;
   final VoidCallback onSwipeMode;
   final ValueChanged<int> onMoveDrama;
+  final Future<void> Function()? onPullRefresh;
   final _ShortPlaybackOptions options;
   final List<Drama> related;
 
@@ -574,6 +708,9 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   late final _danmaku = DanmakuController(widget.repo);
   Player? _player;
   VideoController? _controller;
+  VideoController? _qualityPreview;
+  bool _qualityMenu = false;
+  bool _switchingQuality = false;
   PlaybackPlan? _plan;
   DramaDetail? _detail;
   Duration _position = Duration.zero;
@@ -589,6 +726,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   bool _userPaused = false;
   bool _muted = false;
   double _verticalTravel = 0;
+  double _horizontalTravel = 0;
   double _ratedMillis = 0;
   bool _retried = false;
   int _episodeIndex = 0;
@@ -626,6 +764,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   void didUpdateWidget(covariant _ShortItem old) {
     super.didUpdateWidget(old);
     if (widget.active == old.active) return;
+    if (!widget.active) _qualityMenu = false;
     _applyDanmakuSettings();
     _syncDanmaku();
     if (widget.active && _player == null && !_loading && _error == null) {
@@ -738,6 +877,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   }) async {
     if (_loading) return;
     _retried = retry;
+    _qualityMenu = false;
     final generation = ++_generation;
     setState(() {
       _episodeIndex = episode ?? _episodeIndex;
@@ -785,23 +925,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         _controller = controller;
       });
       _bind(player, generation);
-      final platform = player.platform;
-      if (platform is NativePlayer) {
-        await platform.setProperty(
-          'demuxer-lavf-o',
-          [
-            'seg_max_retry=3',
-            'strict=experimental',
-            'allowed_extensions=ALL',
-            plan.local
-                ? 'protocol_whitelist=[file,crypto,data]'
-                : 'protocol_whitelist=[http,https,tcp,tls,crypto,data,file]',
-            if (plan.decryptionKey.isNotEmpty)
-              'decryption_key=${plan.decryptionKey}',
-          ].join(','),
-        );
-        if (!_current(generation)) return;
-      }
+      await _configurePlayer(player, plan);
+      if (!_current(generation)) return;
       await player.setVolume(_muted ? 0 : 100);
       if (!_current(generation)) return;
       await player.setRate(widget.options.rate);
@@ -832,6 +957,25 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         });
         await _detachPlayer().catchError((Object _) {});
       }
+    }
+  }
+
+  Future<void> _configurePlayer(Player player, PlaybackPlan plan) async {
+    final platform = player.platform;
+    if (platform is NativePlayer) {
+      await platform.setProperty(
+        'demuxer-lavf-o',
+        [
+          'seg_max_retry=3',
+          'strict=experimental',
+          'allowed_extensions=ALL',
+          plan.local
+              ? 'protocol_whitelist=[file,crypto,data]'
+              : 'protocol_whitelist=[http,https,tcp,tls,crypto,data,file]',
+          if (plan.decryptionKey.isNotEmpty)
+            'decryption_key=${plan.decryptionKey}',
+        ].join(','),
+      );
     }
   }
 
@@ -1030,32 +1174,145 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pickQuality() async {
-    final plan = _plan;
-    if (plan == null || plan.qualities.length < 2 || _loading) return;
-    final generation = _generation;
-    final selected = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final quality in plan.qualities)
-              ListTile(
-                title: Text('${quality}P'),
-                selected: quality == plan.quality,
-                onTap: () => Navigator.pop(context, quality),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (!_current(generation) || selected == null || selected == plan.quality) {
+  String _qualityLabel(int quality) => quality >= 1080
+      ? 'FHD'
+      : quality >= 720
+      ? 'HD'
+      : 'SD';
+
+  Future<void> _switchQuality(int quality) async {
+    final old = _player;
+    final oldPlan = _plan;
+    final detail = _detail;
+    if (old == null ||
+        oldPlan == null ||
+        detail == null ||
+        _loading ||
+        _switchingQuality ||
+        _ended) {
       return;
     }
-    _quality = selected;
-    await _prepare(start: _ended ? Duration.zero : _position);
+    setState(() {
+      _qualityMenu = false;
+      _switchingQuality = quality != oldPlan.quality;
+    });
+    if (!_switchingQuality) return;
+    final generation = _generation;
+    bool switchingCurrent() =>
+        _current(generation) &&
+        widget.active &&
+        _appActive &&
+        !_ended &&
+        identical(_player, old);
+    PlaybackPlan? pendingPlan;
+    Player? pendingPlayer;
+    StreamSubscription<String>? errors;
+    var adopted = false;
+    try {
+      final plan = pendingPlan = await widget.repo.resolve(
+        widget.drama,
+        detail.episodes[_episodeIndex],
+        quality: quality,
+      );
+      if (!switchingCurrent()) return;
+      if (plan.url.isEmpty || plan.quality != quality) {
+        throw StateError('quality unavailable');
+      }
+      final player = pendingPlayer = Player(
+        configuration: const PlayerConfiguration(),
+      );
+      final controller = VideoController(player);
+      final failed = Completer<bool>();
+      errors = player.stream.error.listen((_) {
+        if (!failed.isCompleted) failed.complete(false);
+      });
+      setState(() => _qualityPreview = controller);
+      await _configurePlayer(player, plan);
+      await player.setVolume(0);
+      await player.setRate(widget.options.rate);
+      if (!switchingCurrent()) return;
+      await player.open(
+        Media(plan.url, httpHeaders: plan.headers, start: old.state.position),
+        play: true,
+      );
+      final ready = await Future.any([
+        controller.waitUntilFirstFrameRendered.then((_) => true),
+        failed.future,
+      ]).timeout(const Duration(seconds: 10), onTimeout: () => false);
+      if (!switchingCurrent()) return;
+      if (!ready || failed.isCompleted) throw StateError('quality not ready');
+      final target = old.state.position;
+      if ((target - player.state.position).abs() >
+          const Duration(milliseconds: 450)) {
+        final aligned = player.stream.position
+            .firstWhere(
+              (position) =>
+                  (target - position).abs() < const Duration(milliseconds: 600),
+            )
+            .then((_) => true);
+        final readyAtTarget = Future.any([
+          aligned,
+          failed.future,
+        ]).timeout(const Duration(seconds: 4), onTimeout: () => false);
+        await player.seek(target);
+        if (!await readyAtTarget) throw StateError('quality seek not ready');
+      }
+      await player.setRate(widget.options.rate);
+      if (!switchingCurrent()) return;
+      if (failed.isCompleted) throw StateError('quality failed');
+      final subscriptions = _subscriptions.toList();
+      _subscriptions.clear();
+      final newGeneration = ++_generation;
+      _playClock.stop();
+      _playClock.reset();
+      _ratedMillis = 0;
+      adopted = true;
+      setState(() {
+        _player = player;
+        _controller = controller;
+        _qualityPreview = null;
+        _plan = plan;
+        _quality = quality;
+        _position = _seekAnchor = target;
+        _duration = player.state.duration > Duration.zero
+            ? player.state.duration
+            : _duration;
+        _hasFrame = true;
+        _buffering = player.state.buffering;
+        _playing = player.state.playing;
+        _error = null;
+      });
+      if (_playing && !_buffering) _playClock.start();
+      _danmaku.setPlan(plan);
+      _bind(player, newGeneration);
+      _syncDanmaku();
+      _syncPlay();
+      await old.pause().catchError((Object _) {});
+      if (_current(newGeneration)) {
+        await player.setVolume(_muted ? 0 : 100).catchError((Object _) {});
+      }
+      await Future.wait(subscriptions.map((sub) => sub.cancel()));
+      await old.dispose().catchError((Object _) {});
+      await _release(oldPlan);
+    } catch (_) {
+      if (mounted && switchingCurrent()) {
+        ScaffoldMessenger.maybeOf(
+          context,
+        )?.showSnackBar(SnackBar(content: Text(tr('清晰度切换失败，继续播放原清晰度'))));
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _qualityPreview = null;
+          _switchingQuality = false;
+        });
+      }
+      await errors?.cancel();
+      if (!adopted) {
+        await pendingPlayer?.dispose().catchError((Object _) {});
+        await _release(pendingPlan);
+      }
+    }
   }
 
   Future<void> _more() => _showShortSheet<void>(
@@ -1113,9 +1370,10 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (_controller != null)
+        for (final controller in [?_qualityPreview, ?_controller])
           Video(
-            controller: _controller!,
+            key: ObjectKey(controller),
+            controller: controller,
             controls: NoVideoControls,
             fill: Colors.transparent,
             fit: widget.options.fill ? BoxFit.cover : BoxFit.contain,
@@ -1134,7 +1392,24 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         Positioned.fill(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _togglePlay,
+            onTap: () {
+              if (_qualityMenu) {
+                setState(() => _qualityMenu = false);
+              } else {
+                _togglePlay();
+              }
+            },
+            onHorizontalDragStart: widget.expanded && widget.onExpand != null
+                ? (_) => _horizontalTravel = 0
+                : null,
+            onHorizontalDragUpdate: widget.expanded && widget.onExpand != null
+                ? (event) => _horizontalTravel += event.primaryDelta ?? 0
+                : null,
+            onHorizontalDragEnd: widget.expanded && widget.onExpand != null
+                ? (_) {
+                    if (_horizontalTravel <= -48) widget.onExpand?.call(false);
+                  }
+                : null,
             onVerticalDragStart: widget.swipeEpisodes
                 ? (_) => _verticalTravel = 0
                 : null,
@@ -1144,7 +1419,14 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             onVerticalDragEnd: widget.swipeEpisodes
                 ? (_) {
                     if (_verticalTravel.abs() >= 36) {
-                      _moveEpisode(_verticalTravel < 0 ? 1 : -1);
+                      final refresh = widget.onPullRefresh;
+                      if (_verticalTravel > 0 &&
+                          _episodeIndex == 0 &&
+                          refresh != null) {
+                        unawaited(refresh());
+                      } else {
+                        _moveEpisode(_verticalTravel < 0 ? 1 : -1);
+                      }
                     }
                   }
                 : null,
@@ -1251,6 +1533,31 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             ],
           ),
         ),
+        if (_qualityMenu && plan != null)
+          Positioned(
+            right: 74,
+            bottom: widget.expanded ? 290 : 257,
+            child: Material(
+              color: const Color(0xeb242428),
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final quality in plan.qualities.toSet())
+                    TextButton(
+                      onPressed: () => unawaited(_switchQuality(quality)),
+                      child: Text(
+                        _qualityLabel(quality),
+                        style: TextStyle(
+                          color: quality == plan.quality ? _gold : Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         Positioned(
           right: 12,
           bottom: widget.expanded ? 138 : 105,
@@ -1263,12 +1570,12 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                 children: [
                   if (plan != null && plan.quality > 0) ...[
                     _chip(
-                      label: plan.quality >= 1080
-                          ? 'FHD'
-                          : plan.quality >= 720
-                          ? 'HD'
-                          : 'SD',
-                      onTap: plan.qualities.length > 1 ? _pickQuality : null,
+                      label: _switchingQuality
+                          ? tr('切换中')
+                          : _qualityLabel(plan.quality),
+                      onTap: plan.qualities.length > 1 && !_switchingQuality
+                          ? () => setState(() => _qualityMenu = !_qualityMenu)
+                          : null,
                     ),
                     const SizedBox(height: 8),
                   ],
