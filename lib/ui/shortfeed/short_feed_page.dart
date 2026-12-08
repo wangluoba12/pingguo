@@ -910,7 +910,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   double _ratedMillis = 0;
   double _rateBeforeLongPress = 1.0;
   bool _longPressSpeeding = false;
-  static const _longPressRate = 3.0;
+  static const _longPressRate = 0.5;
   bool _retried = false;
   int _episodeIndex = 0;
   int _quality = 0;
@@ -1109,7 +1109,9 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       _plan = plan;
       _danmaku.setPlan(plan);
       if (plan.url.isEmpty) throw StateError(tr('播放地址不可用'));
-      final player = Player(configuration: const PlayerConfiguration());
+      final player = Player(
+        configuration: const PlayerConfiguration(bufferSize: 96 * 1024 * 1024),
+      );
       final controller = VideoController(player);
       setState(() {
         _player = player;
@@ -1168,6 +1170,10 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             'decryption_key=${plan.decryptionKey}',
         ].join(','),
       );
+      // 加载/起播加速：预读更长缓存、增大前瞻、允许更大回看缓冲。
+      await platform.setProperty('cache-secs', '30');
+      await platform.setProperty('demuxer-readahead-secs', '30');
+      await platform.setProperty('cache-backbuffer', '65536');
     }
   }
 
@@ -1458,7 +1464,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         throw StateError('quality unavailable');
       }
       final player = pendingPlayer = Player(
-        configuration: const PlayerConfiguration(),
+        configuration: const PlayerConfiguration(bufferSize: 96 * 1024 * 1024),
       );
       final controller = VideoController(player);
       final failed = Completer<bool>();
@@ -1706,7 +1712,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                   child: Text(
-                    '3.0x',
+                    '0.5x',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
