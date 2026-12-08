@@ -908,6 +908,9 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   double _verticalTravel = 0;
   double _horizontalTravel = 0;
   double _ratedMillis = 0;
+  double _rateBeforeLongPress = 1.0;
+  bool _longPressSpeeding = false;
+  static const _longPressRate = 3.0;
   bool _retried = false;
   int _episodeIndex = 0;
   int _quality = 0;
@@ -1359,6 +1362,21 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     unawaited(_player?.setRate(rate).catchError((Object _) {}));
   }
 
+  void _startLongPressSpeed() {
+    if (_longPressSpeeding || _loading || _error != null || _ended || _player == null) {
+      return;
+    }
+    _rateBeforeLongPress = widget.options.rate;
+    _longPressSpeeding = true;
+    _changeRate(_longPressRate);
+  }
+
+  void _stopLongPressSpeed() {
+    if (!_longPressSpeeding) return;
+    _longPressSpeeding = false;
+    _changeRate(_rateBeforeLongPress);
+  }
+
   Future<void> _episodes({bool showDetails = false}) async {
     final detail = _detail;
     if (detail == null) return;
@@ -1628,6 +1646,9 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                 _togglePlay();
               }
             },
+            onLongPressStart: (_) => _startLongPressSpeed(),
+            onLongPressEnd: (_) => _stopLongPressSpeed(),
+            onLongPressCancel: _stopLongPressSpeed,
             onHorizontalDragStart: widget.expanded && widget.onExpand != null
                 ? (_) => _horizontalTravel = 0
                 : null,
@@ -1674,6 +1695,28 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
           )
         else if (_busy && widget.active)
           const Center(child: IgnorePointer(child: _ShortLoading())),
+        if (_longPressSpeeding && widget.active)
+          const IgnorePointer(
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: Color(0xaa000000),
+                  borderRadius: BorderRadius.all(Radius.circular(20)),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                  child: Text(
+                    '3.0x',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         if (widget.loadingMore && widget.active)
           const Positioned(
             left: 0,
