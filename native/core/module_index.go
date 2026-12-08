@@ -106,7 +106,17 @@ func (engine *nativeEngine) moduleStore(ctx context.Context) (map[string]any, er
 	if err != nil && len(bundled) == 0 {
 		return nil, err
 	}
-	items := append(bundled, entries...)
+	shipped := map[string]bool{}
+	for _, entry := range bundled {
+		shipped[entry.ID] = true
+	}
+	items := append([]moduleIndexEntry{}, bundled...)
+	for _, entry := range entries {
+		if shipped[entry.ID] {
+			continue
+		}
+		items = append(items, entry)
+	}
 	result := map[string]any{"items": items}
 	if err != nil {
 		result["warning"] = err.Error()

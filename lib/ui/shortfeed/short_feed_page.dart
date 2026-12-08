@@ -67,6 +67,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   final _openedChannels = <_ShortChannel>{};
   double _headerPullDistance = 0;
   bool _pulling = false;
+  bool _refreshing = false;
   double _channelTravel = 0;
 
   void _switchChannelBySwipe() {
@@ -105,7 +106,9 @@ class ShortFeedPageState extends State<ShortFeedPage> {
       }
     });
     final revision = _feedRevision;
+    setState(() => _refreshing = true);
     final refreshed = await _load();
+    if (mounted) setState(() => _refreshing = false);
     if (!mounted ||
         revision != _feedRevision ||
         !ShellTabActivity.of(context)) {
@@ -197,6 +200,8 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   bool _loadingMore = false;
   bool _hasMore = false;
   String _error = '';
+  bool _moreError = false;
+  int _moreFailedPage = 0;
   int _active = 0;
   bool _initialized = false;
   bool _swipeEpisodes = false;
@@ -335,19 +340,30 @@ class ShortFeedPageState extends State<ShortFeedPage> {
         _items.addAll(batch);
         _hasMore = result.hasMore;
         _nextPage = nextPage;
+        _moreError = false;
       });
       return result.fresh &&
           (more || (batch.isNotEmpty && batch.first.id != previous));
     } catch (_) {
-      if (mounted && revision == _feedRevision && !more) {
-        setState(() => _error = tr('短剧加载失败，请重试'));
+      if (mounted && revision == _feedRevision) {
+        setState(() {
+          if (more) {
+            _moreError = true;
+            _moreFailedPage = page;
+          } else {
+            _error = tr('短剧加载失败，请重试');
+          }
+        });
       }
       return false;
     } finally {
       if (mounted && revision == _feedRevision) {
         setState(() {
-          _loading = false;
-          _loadingMore = false;
+          if (more) {
+            _loadingMore = false;
+          } else {
+            _loading = false;
+          }
         });
       }
     }
@@ -369,7 +385,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
             RefreshIndicator(
               onRefresh: refresh,
               notificationPredicate: (notification) =>
-                  notification.depth == 0 && !_searchOpen && !_swipeEpisodes,
+                  notification.depth == 0 && !_swipeEpisodes,
               edgeOffset: widget.expanded
                   ? 0
                   : MediaQuery.paddingOf(context).top + _headerHeight,
@@ -419,7 +435,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                           key: ValueKey(_feedViewRevision),
                           controller: _pager,
                           scrollDirection: Axis.vertical,
-                          physics: (_searchOpen || _swipeEpisodes)
+                          physics: _swipeEpisodes
                               ? const NeverScrollableScrollPhysics()
                               : const AlwaysScrollableScrollPhysics(
                                   parent: ClampingScrollPhysics(),
@@ -427,16 +443,18 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                           itemCount: _items.length,
                           onPageChanged: (index) {
                             setState(() => _active = index);
-                            if (index >= _items.length - 3 && _hasMore) {
-                              unawaited(_load(more: true));
+                            if (index < _items.length - 3 || !_hasMore) return;
+                            if (_moreError && _moreFailedPage != _nextPage) {
+                              setState(() => _moreError = false);
                             }
+                            unawaited(_load(more: true));
                           },
                           itemBuilder: (context, index) => _ShortItem(
                             key: ValueKey(_items[index].id),
                             drama: _items[index],
                             repo: _repo,
                             store: widget.store,
-                            active: visible && !_searchOpen && index == _active,
+                            active: visible && index == _active,
                             expanded: widget.expanded,
                             onExpand: widget.onExpand,
                             swipeEpisodes: _swipeEpisodes,
@@ -445,6 +463,13 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                             ),
                             onMoveDrama: _moveDrama,
                             onPullRefresh: index == 0 ? refresh : null,
+                            loadingMore:
+                                index == _items.length - 1 && _loadingMore,
+                            footer: index == _items.length - 1
+                                ? (_moreError
+                                      ? tr('加载失败，上滑重试')
+                                      : (_hasMore ? '' : tr('没有更多了')))
+                                : '',
                             options: _options,
                             related: _items
                                 .where((item) => item.id != _items[index].id)
@@ -458,8 +483,9 @@ class ShortFeedPageState extends State<ShortFeedPage> {
             if (!widget.expanded && _searchOpen)
               Positioned.fill(
                 child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
                   onTap: _closeSearch,
-                  child: const ColoredBox(color: Color(0x66000000)),
+                  child: const ColoredBox(color: Colors.transparent),
                 ),
               ),
             if (!widget.expanded)
@@ -553,23 +579,87 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                     ),
                   ),
                 ),
-                if (_pulling && _headerPullDistance > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      _headerPullDistance >= 36 ? tr('松开刷新') : tr('下拉刷新'),
-                      style: TextStyle(
-                        color: _headerPullDistance >= 36
-                            ? Colors.white
-                            : Colors.white60,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        shadows: const [
-                          Shadow(color: Colors.black87, blurRadius: 4),
-                        ],
-                      ),
-                    ),
-                  ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 180),
+                  curve: Curves.easeOut,
+                  alignment: Alignment.topCenter,
+                  child: _pulling && _headerPullDistance > 0
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 9,
+                                height: 9,
+                                child: CircularProgressIndicator(
+                                  value: (_headerPullDistance / 36).clamp(
+                                    0.0,
+                                    1.0,
+                                  ),
+                                  strokeWidth: 1.6,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    _headerPullDistance >= 36
+                                        ? Colors.white
+                                        : Colors.white60,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _headerPullDistance >= 36
+                                    ? tr('松开刷新')
+                                    : tr('下拉刷新'),
+                                style: TextStyle(
+                                  color: _headerPullDistance >= 36
+                                      ? Colors.white
+                                      : Colors.white60,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: const [
+                                    Shadow(
+                                      color: Colors.black87,
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : _refreshing
+                      ? Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const SizedBox(
+                                width: 9,
+                                height: 9,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  valueColor: AlwaysStoppedAnimation(
+                                    Colors.white70,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                tr('正在刷新'),
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(color: Colors.black87, blurRadius: 4),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           ),
@@ -765,6 +855,8 @@ class _ShortItem extends StatefulWidget {
     required this.onSwipeMode,
     required this.onMoveDrama,
     this.onPullRefresh,
+    this.loadingMore = false,
+    this.footer = '',
     required this.options,
     required this.related,
   });
@@ -778,6 +870,8 @@ class _ShortItem extends StatefulWidget {
   final VoidCallback onSwipeMode;
   final ValueChanged<int> onMoveDrama;
   final Future<void> Function()? onPullRefresh;
+  final bool loadingMore;
+  final String footer;
   final _ShortPlaybackOptions options;
   final List<Drama> related;
 
@@ -1579,8 +1673,36 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             ),
           )
         else if (_busy && widget.active)
-          const Center(child: IgnorePointer(child: _ShortLoading()))
-        else if (!_playing && (_hasFrame || _userPaused))
+          const Center(child: IgnorePointer(child: _ShortLoading())),
+        if (widget.loadingMore && widget.active)
+          const Positioned(
+            left: 0,
+            right: 0,
+            bottom: 96,
+            child: IgnorePointer(
+              child: Center(child: _ShortLoading()),
+            ),
+          ),
+        if (widget.footer.isNotEmpty && widget.active)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 72,
+            child: IgnorePointer(
+              child: Center(
+                child: Text(
+                  widget.footer,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (!_busy && !_playing && (_hasFrame || _userPaused))
           const Center(
             child: IgnorePointer(
               child: Icon(
