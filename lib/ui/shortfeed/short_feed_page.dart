@@ -67,6 +67,17 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   final _feedPreferences = SharedPreferencesAsync();
   final _openedChannels = <_ShortChannel>{};
   double _headerPullDistance = 0;
+  double _channelTravel = 0;
+
+  void _switchChannelBySwipe() {
+    if (_channelTravel.abs() < 48) return;
+    final values = _ShortChannel.values;
+    final next =
+        (_channel.index + (_channelTravel < 0 ? 1 : -1)) % values.length;
+    final target = values[(next + values.length) % values.length];
+    if (target == _channel) return;
+    unawaited(_refreshChannel(target));
+  }
 
   Future<void> refresh() {
     if (_searchOpen) _closeSearch();
@@ -260,13 +271,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
           for (final item in _items) item.id,
       };
       List<Drama> unique(CatalogPage data) => data.items
-          .where(
-            (item) =>
-                item.source == 'hongguo' &&
-                (channel.categoryName.isEmpty ||
-                    item.tags.contains(channel.categoryName)) &&
-                seen.add(item.id),
-          )
+          .where((item) => item.source == 'hongguo' && seen.add(item.id))
           .toList();
       final batch = unique(result);
       final preferenceKey = 'short_feed_first_${channel.name}';
@@ -381,40 +386,53 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                         ),
                       ],
                     )
-                  : PageView.builder(
-                      key: ValueKey(_feedViewRevision),
-                      controller: _pager,
-                      scrollDirection: Axis.vertical,
-                      physics: (_searchOpen || _swipeEpisodes)
-                          ? const NeverScrollableScrollPhysics()
-                          : const AlwaysScrollableScrollPhysics(
-                              parent: ClampingScrollPhysics(),
-                            ),
-                      itemCount: _items.length,
-                      onPageChanged: (index) {
-                        setState(() => _active = index);
-                        if (index >= _items.length - 3 && _hasMore) {
-                          unawaited(_load(more: true));
-                        }
-                      },
-                      itemBuilder: (context, index) => _ShortItem(
-                        key: ValueKey(_items[index].id),
-                        drama: _items[index],
-                        repo: _repo,
-                        store: widget.store,
-                        active: visible && !_searchOpen && index == _active,
-                        expanded: widget.expanded,
-                        onExpand: widget.onExpand,
-                        swipeEpisodes: _swipeEpisodes,
-                        onSwipeMode: () =>
-                            setState(() => _swipeEpisodes = !_swipeEpisodes),
-                        onMoveDrama: _moveDrama,
-                        onPullRefresh: index == 0 ? refresh : null,
-                        options: _options,
-                        related: _items
-                            .where((item) => item.id != _items[index].id)
-                            .take(8)
-                            .toList(),
+                  : GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragStart: widget.expanded
+                          ? null
+                          : (_) => _channelTravel = 0,
+                      onHorizontalDragUpdate: widget.expanded
+                          ? null
+                          : (event) =>
+                                _channelTravel += event.primaryDelta ?? 0,
+                      onHorizontalDragEnd: widget.expanded
+                          ? null
+                          : (_) => _switchChannelBySwipe(),
+                      child: PageView.builder(
+                        key: ValueKey(_feedViewRevision),
+                        controller: _pager,
+                        scrollDirection: Axis.vertical,
+                        physics: (_searchOpen || _swipeEpisodes)
+                            ? const NeverScrollableScrollPhysics()
+                            : const AlwaysScrollableScrollPhysics(
+                                parent: ClampingScrollPhysics(),
+                              ),
+                        itemCount: _items.length,
+                        onPageChanged: (index) {
+                          setState(() => _active = index);
+                          if (index >= _items.length - 3 && _hasMore) {
+                            unawaited(_load(more: true));
+                          }
+                        },
+                        itemBuilder: (context, index) => _ShortItem(
+                          key: ValueKey(_items[index].id),
+                          drama: _items[index],
+                          repo: _repo,
+                          store: widget.store,
+                          active: visible && !_searchOpen && index == _active,
+                          expanded: widget.expanded,
+                          onExpand: widget.onExpand,
+                          swipeEpisodes: _swipeEpisodes,
+                          onSwipeMode: () =>
+                              setState(() => _swipeEpisodes = !_swipeEpisodes),
+                          onMoveDrama: _moveDrama,
+                          onPullRefresh: index == 0 ? refresh : null,
+                          options: _options,
+                          related: _items
+                              .where((item) => item.id != _items[index].id)
+                              .take(8)
+                              .toList(),
+                        ),
                       ),
                     ),
             ),
@@ -1140,6 +1158,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     final detail = _detail;
     if (detail == null) return;
     final drama = widget.drama.merge(detail.drama);
+    final resume = _player != null && !_userPaused && !_ended;
+    _syncPlay();
     final selected = await _showShortSheet<int>(
       context,
       (_) => _ShortDramaSheet(
@@ -1161,7 +1181,9 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (mounted && selected != null && selected != _episodeIndex && !_loading) {
+    if (!mounted) return;
+    if (resume && !_userPaused && !_ended) _syncPlay();
+    if (selected != null && selected != _episodeIndex && !_loading) {
       _userPaused = false;
       await _prepare(episode: selected);
     }
