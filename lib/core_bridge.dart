@@ -166,6 +166,7 @@ abstract class AppRepository {
   Future<void> cancelCatalog() async {}
   Future<void> cancelSuggestions() async {}
   Future<void> cancelRecommendations() async {}
+  Future<void> cancelShortFeed() async {}
   Future<Drama?> supplementMetadata(Drama drama) async => null;
   Future<List<DramaSeason>> seasons(Drama drama) async => const [];
   Future<Drama> followCheck(Drama drama) async => (await detail(drama)).drama;
@@ -465,7 +466,10 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<void> cancelCatalog() => _cancelReads('catalog-');
+  Future<void> cancelShortFeed() => Future.wait([
+    _cancelReads('short-feed'),
+    _cancelReads('catalog-short-feed-'),
+  ]);
   @override
   Future<void> cancelSuggestions() => _cancelReads('suggestions');
   @override

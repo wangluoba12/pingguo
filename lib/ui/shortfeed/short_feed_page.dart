@@ -27,13 +27,14 @@ const _headerHeight = 44.0;
 const _headerInset = 14.0;
 
 enum _ShortChannel {
-  comic('漫剧', 'comic_series'),
-  liveAction('真人剧', 'short_play'),
-  recommended('推荐');
+  comic('漫剧', 'comic_series', '漫剧'),
+  liveAction('真人剧', 'short_play', '真人剧'),
+  recommended('推荐', '', '');
 
-  const _ShortChannel(this.title, [this.category = '']);
+  const _ShortChannel(this.title, this.category, this.categoryName);
   final String title;
   final String category;
+  final String categoryName;
 }
 
 class ShortFeedPage extends StatefulWidget {
@@ -74,7 +75,8 @@ class ShortFeedPageState extends State<ShortFeedPage> {
 
   Future<void> _refreshChannel(_ShortChannel channel) async {
     final changed = _channel != channel;
-    if (!changed && _loading) return;
+    await _repo.cancelShortFeed();
+    if (!mounted) return;
     if (_active >= 0 && _active < _items.length) {
       _lastShown[_channel] = _items[_active].id;
     }
@@ -235,21 +237,13 @@ class ShortFeedPageState extends State<ShortFeedPage> {
       if (!SourceSite.isAvailable('hongguo')) {
         throw StateError(tr('红果站源不可用'));
       }
-      Future<CatalogPage> request() => channel == _ShortChannel.recommended
-          ? _repo.recommendations(
-              'hongguo',
-              'home_feed',
-              more: more,
-              force: !more,
-              lane: 'short-feed',
-            )
-          : _repo.catalog(
-              'hongguo',
-              category: channel.category,
-              page: page,
-              force: !more,
-              lane: 'short-feed-${channel.name}',
-            );
+      Future<CatalogPage> request() => _repo.catalog(
+        'hongguo',
+        category: channel.category,
+        page: page,
+        force: !more,
+        lane: 'short-feed-${channel.name}',
+      );
       CatalogPage result;
       try {
         result = await request();
@@ -266,7 +260,13 @@ class ShortFeedPageState extends State<ShortFeedPage> {
           for (final item in _items) item.id,
       };
       List<Drama> unique(CatalogPage data) => data.items
-          .where((item) => item.source == 'hongguo' && seen.add(item.id))
+          .where(
+            (item) =>
+                item.source == 'hongguo' &&
+                (channel.categoryName.isEmpty ||
+                    item.tags.contains(channel.categoryName)) &&
+                seen.add(item.id),
+          )
           .toList();
       final batch = unique(result);
       final preferenceKey = 'short_feed_first_${channel.name}';
@@ -283,19 +283,12 @@ class ShortFeedPageState extends State<ShortFeedPage> {
         if (!mounted || revision != _feedRevision) return false;
         if (result.hasMore && result.fresh && batch.length < 2) {
           try {
-            final moreResult = channel == _ShortChannel.recommended
-                ? await _repo.recommendations(
-                    'hongguo',
-                    'home_feed',
-                    more: true,
-                    lane: 'short-feed',
-                  )
-                : await _repo.catalog(
-                    'hongguo',
-                    category: channel.category,
-                    page: nextPage,
-                    lane: 'short-feed-${channel.name}',
-                  );
+            final moreResult = await _repo.catalog(
+              'hongguo',
+              category: channel.category,
+              page: nextPage,
+              lane: 'short-feed-${channel.name}',
+            );
             if (!mounted || revision != _feedRevision) return false;
             if (moreResult.fresh) {
               batch.addAll(unique(moreResult));
@@ -1407,7 +1400,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                 : null,
             onHorizontalDragEnd: widget.expanded && widget.onExpand != null
                 ? (_) {
-                    if (_horizontalTravel <= -48) widget.onExpand?.call(false);
+                    if (_horizontalTravel >= 48) widget.onExpand?.call(false);
                   }
                 : null,
             onVerticalDragStart: widget.swipeEpisodes

@@ -209,9 +209,10 @@ class AppShellState extends State<AppShell> {
     }
   }
 
-  void _select(AppTab tab) {
+  void _select(AppTab tab, {bool refreshShort = false}) {
     _barsShown.value = true;
     setState(() => _tab = tab);
+    if (refreshShort && tab == AppTab.short) _refreshShortFeed();
   }
 
   bool _scrolled(ScrollNotification notification) {
@@ -243,8 +244,7 @@ class AppShellState extends State<AppShell> {
 
   void _tap(AppTab tab) {
     if (tab != _tab) {
-      _select(tab);
-      if (tab == AppTab.short) _refreshShortFeed();
+      _select(tab, refreshShort: true);
       return;
     }
     final navigator = _navigator;
@@ -296,7 +296,7 @@ class AppShellState extends State<AppShell> {
     final index = _tabFocus.indexWhere((node) => node == focused);
     if (index < 0) return;
     if (previous?.ancestors.contains(_header) ?? false) {
-      _select(AppTab.values[index]);
+      _select(AppTab.values[index], refreshShort: true);
     } else if (index != _tab.index) {
       _tabFocus[_tab.index].requestFocus();
     }
@@ -494,7 +494,7 @@ class AppShellState extends State<AppShell> {
             selected: tab == _tab,
             autofocus: tab == visibleTabs.first,
             focusNode: _tabFocus[tab.index],
-            onTap: () => _select(tab),
+            onTap: () => _tap(tab),
           ),
       ],
     );
