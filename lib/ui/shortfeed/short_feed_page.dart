@@ -67,6 +67,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   final _feedPreferences = SharedPreferencesAsync();
   final _openedChannels = <_ShortChannel>{};
   double _headerPullDistance = 0;
+  bool _pulling = false;
   double _channelTravel = 0;
 
   void _switchChannelBySwipe() {
@@ -476,27 +477,82 @@ class ShortFeedPageState extends State<ShortFeedPage> {
     height: _headerHeight,
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onVerticalDragStart: (_) => _headerPullDistance = 0,
-      onVerticalDragUpdate: (event) =>
-          _headerPullDistance += event.primaryDelta ?? 0,
-      onVerticalDragEnd: (_) {
-        if (_headerPullDistance >= 36) unawaited(refresh());
+      onVerticalDragStart: (_) {
+        _headerPullDistance = 0;
+        setState(() => _pulling = true);
       },
+      onVerticalDragUpdate: (event) {
+        final next = (_headerPullDistance + (event.primaryDelta ?? 0)).clamp(
+          0.0,
+          96.0,
+        );
+        if (next == _headerPullDistance) return;
+        setState(() => _headerPullDistance = next);
+      },
+      onVerticalDragEnd: (_) {
+        final trigger = _headerPullDistance >= 36;
+        setState(() {
+          _pulling = false;
+          _headerPullDistance = 0;
+        });
+        if (trigger) unawaited(refresh());
+      },
+      onVerticalDragCancel: () => setState(() {
+        _pulling = false;
+        _headerPullDistance = 0;
+      }),
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 48),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 240),
-                child: Row(
-                  children: [
-                    for (final channel in _ShortChannel.values)
-                      Expanded(child: _channelButton(channel)),
-                  ],
+          AnimatedContainer(
+            duration: _pulling
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+            transform:
+                Matrix4.translationValues(0, _headerPullDistance * .55, 0)
+                  ..scaleByDouble(
+                    1 + _headerPullDistance / 900,
+                    1 + _headerPullDistance / 900,
+                    1,
+                    1,
+                  ),
+            transformAlignment: Alignment.center,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 48),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Row(
+                        children: [
+                          for (final channel in _ShortChannel.values)
+                            Expanded(child: _channelButton(channel)),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
-              ),
+                if (_pulling && _headerPullDistance > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      _headerPullDistance >= 36 ? tr('松开刷新') : tr('下拉刷新'),
+                      style: TextStyle(
+                        color: _headerPullDistance >= 36
+                            ? Colors.white
+                            : Colors.white60,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        shadows: const [
+                          Shadow(color: Colors.black87, blurRadius: 4),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Align(

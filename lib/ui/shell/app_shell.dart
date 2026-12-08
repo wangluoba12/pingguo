@@ -209,10 +209,9 @@ class AppShellState extends State<AppShell> {
     }
   }
 
-  void _select(AppTab tab, {bool refreshShort = false}) {
+  void _select(AppTab tab) {
     _barsShown.value = true;
     setState(() => _tab = tab);
-    if (refreshShort && tab == AppTab.short) _refreshShortFeed();
   }
 
   bool _scrolled(ScrollNotification notification) {
@@ -244,7 +243,7 @@ class AppShellState extends State<AppShell> {
 
   void _tap(AppTab tab) {
     if (tab != _tab) {
-      _select(tab, refreshShort: true);
+      _select(tab);
       return;
     }
     final navigator = _navigator;
@@ -269,14 +268,6 @@ class AppShellState extends State<AppShell> {
     }
   }
 
-  void _refreshShortFeed() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _tab != AppTab.short) return;
-      final feed = _shortFeed.currentState;
-      if (feed != null) unawaited(feed.refresh());
-    });
-  }
-
   void _mergeFinished(MergeTask task) {
     if (task.state == MergeState.cancelled) return;
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -296,7 +287,7 @@ class AppShellState extends State<AppShell> {
     final index = _tabFocus.indexWhere((node) => node == focused);
     if (index < 0) return;
     if (previous?.ancestors.contains(_header) ?? false) {
-      _select(AppTab.values[index], refreshShort: true);
+      _select(AppTab.values[index]);
     } else if (index != _tab.index) {
       _tabFocus[_tab.index].requestFocus();
     }
