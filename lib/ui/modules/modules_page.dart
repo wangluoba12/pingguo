@@ -429,7 +429,10 @@ class _ModulesPageState extends State<ModulesPage>
     for (final entry in _index?.entries ?? const <ModuleIndexEntry>[]) {
       final current = latest[entry.id];
       if (current == null ||
-          isNewerModuleVersion(entry.version, current.version)) {
+          isNewerModuleVersion(entry.version, current.version) ||
+          entry.version == current.version &&
+              current.bundled &&
+              !entry.bundled) {
         latest[entry.id] = entry;
       }
     }
@@ -942,6 +945,11 @@ class _InstalledCard extends StatelessWidget {
           Text(module.error, style: TextStyle(color: colors.error))
         else ...[
           if (module.description.isNotEmpty) Text(module.description),
+          if (module.bundled)
+            Text(
+              tr('随安装包内置，可远程更新'),
+              style: TextStyle(color: colors.onSurfaceVariant),
+            ),
           if (update case final update?)
             Text(
               tr('可更新到 {0}', [update.version]),

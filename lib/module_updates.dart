@@ -18,10 +18,12 @@ List<ModuleUpdate> availableModuleUpdates(
 ) {
   final latest = <String, ModuleIndexEntry>{};
   for (final entry in entries) {
-    if (entry.bundled) continue;
     final previous = latest[entry.id];
     if (previous == null ||
-        isNewerModuleVersion(entry.version, previous.version)) {
+        isNewerModuleVersion(entry.version, previous.version) ||
+        entry.version == previous.version &&
+            previous.bundled &&
+            !entry.bundled) {
       latest[entry.id] = entry;
     }
   }

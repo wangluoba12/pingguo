@@ -125,6 +125,10 @@ func (engine *nativeEngine) prepareModule(ctx context.Context, file, address, in
 }
 
 func (engine *nativeEngine) installModule(token string) (map[string]any, error) {
+	return engine.installStagedModule(token, false)
+}
+
+func (engine *nativeEngine) installStagedModule(token string, bundled bool) (map[string]any, error) {
 	if !modulePackageToken.MatchString(token) {
 		return nil, errors.New("安装包已失效，请重新选择")
 	}
@@ -148,6 +152,15 @@ func (engine *nativeEngine) installModule(token string) (map[string]any, error) 
 		return nil, err
 	}
 	id := module.manifest.ID
+	if bundled {
+		floor := module.manifest.Version
+		if modules, _ := readBundledModules(); modules[id].raw != nil {
+			floor = modules[id].manifest.Version
+		}
+		if newerModuleVersion(floor, module.manifest.Version) {
+			return nil, fmt.Errorf("安装包版本 %s 低于内置版本 %s", module.manifest.Version, floor)
+		}
+	}
 	if err := d.writeModuleLocked(id, manifest, code); err != nil {
 		return nil, err
 	}

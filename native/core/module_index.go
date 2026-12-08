@@ -106,16 +106,28 @@ func (engine *nativeEngine) moduleStore(ctx context.Context) (map[string]any, er
 	if err != nil && len(bundled) == 0 {
 		return nil, err
 	}
-	shipped := map[string]bool{}
+	shipped := map[string]moduleIndexEntry{}
 	for _, entry := range bundled {
-		shipped[entry.ID] = true
+		shipped[entry.ID] = entry
 	}
 	items := append([]moduleIndexEntry{}, bundled...)
 	for _, entry := range entries {
-		if shipped[entry.ID] {
+		builtin, ok := shipped[entry.ID]
+		if !ok {
+			items = append(items, entry)
 			continue
 		}
-		items = append(items, entry)
+		if newerModuleVersion(entry.Version, builtin.Version) {
+			for index := range items {
+				if items[index].ID != entry.ID || !items[index].Bundled {
+					continue
+				}
+				upgraded := entry
+				upgraded.Bundled = false
+				items[index] = upgraded
+				break
+			}
+		}
 	}
 	result := map[string]any{"items": items}
 	if err != nil {

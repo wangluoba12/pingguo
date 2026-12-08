@@ -10,6 +10,7 @@ class SourceModule {
     this.capabilities = const [],
     this.adult = false,
     this.hidden = false,
+    this.bundled = false,
     this.installed = false,
     this.previous = '',
     this.token = '',
@@ -39,6 +40,7 @@ class SourceModule {
   final List<String> capabilities;
   final bool adult;
   final bool hidden;
+  final bool bundled;
   final bool installed;
   final String previous;
   final String token;

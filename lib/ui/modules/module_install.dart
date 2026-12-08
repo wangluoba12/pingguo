@@ -14,7 +14,10 @@ Future<String?> applyModuleInstall(
   SourceModule module, {
   bool enable = true,
 }) async {
-  final id = await repository.installModule(module.token);
+  final id = await repository.installModule(
+    module.token,
+    bundled: module.bundled,
+  );
   if (enable && !module.installed) {
     await store.setSourceEnabled(id, true);
   }

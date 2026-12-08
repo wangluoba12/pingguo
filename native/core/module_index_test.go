@@ -95,13 +95,17 @@ func TestModuleIndexInstallFallsBackAndVerifies(t *testing.T) {
 	t.Cleanup(func() { bundledModules = previous })
 	store, err := engine.moduleStore(ctx)
 	items, _ := store["items"].([]moduleIndexEntry)
-	if err != nil || len(items) != 3 || !items[0].Bundled || items[0].ID != "jsexample" || items[0].Version != "0.9.0" || items[1].Bundled || items[1].ID != "renamed" {
-		t.Fatalf("store hides the indexed copy of a bundled module = %+v, %v", items, err)
+	if err != nil || len(items) != 3 || items[0].ID != "jsexample" || items[0].Version != "1.0.0" || items[1].Bundled || items[1].ID != "renamed" {
+		t.Fatalf("store upgrades a bundled module entry with the newer indexed release = %+v, %v", items, err)
 	}
-	for _, item := range items[1:] {
+	seen := 0
+	for _, item := range items {
 		if item.ID == "jsexample" {
-			t.Fatalf("indexed copy of bundled module still listed = %+v", item)
+			seen++
 		}
+	}
+	if seen != 1 {
+		t.Fatalf("bundled module listed %d times = %+v", seen, items)
 	}
 	if info, err := engine.prepareModule(ctx, "", "", "jsexample", true); err != nil || info.Version != "0.9.0" {
 		t.Fatalf("bundled prepare = %+v, %v", info, err)

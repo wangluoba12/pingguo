@@ -25,6 +25,7 @@ class SourceSite {
     this.seasons = false,
     this.adult = false,
     this.vipPrompt = true,
+    this.bundled = false,
   });
   factory SourceSite.fromJson(Map<String, dynamic> json) => SourceSite(
     json['id'] as String? ?? '',
@@ -44,6 +45,7 @@ class SourceSite {
     seasons: json['seasons'] == true,
     adult: json['adult'] == true,
     vipPrompt: json['vipPrompt'] != false,
+    bundled: json['bundled'] == true,
   );
   final String id;
   final String name;
@@ -62,6 +64,7 @@ class SourceSite {
   final bool seasons;
   final bool adult;
   final bool vipPrompt;
+  final bool bundled;
   bool get onlineSearch => pagedSearch;
   String get groupId => group.isEmpty ? id : group;
   String get groupName => groupLabel.isEmpty ? name : groupLabel;

@@ -198,7 +198,7 @@ abstract class AppRepository {
     String indexed = '',
     bool bundled = false,
   }) async => throw AppFailure(tr('当前环境不支持安装模块'));
-  Future<String> installModule(String token) async =>
+  Future<String> installModule(String token, {bool bundled = false}) async =>
       throw AppFailure(tr('当前环境不支持安装模块'));
   Future<void> uninstallModule(String id) async =>
       throw AppFailure(tr('当前环境不支持卸载模块'));
@@ -1029,9 +1029,25 @@ class NativeRepository extends AppRepository {
     final result = await _call({'action': 'modules'});
     return [
       for (final row in result['items'] as List? ?? const [])
-        SourceModule.fromJson(Map<String, dynamic>.from(row as Map)),
+        _withBundled(SourceModule.fromJson(Map<String, dynamic>.from(row as Map))),
     ];
   }
+
+  SourceModule _withBundled(SourceModule module) => SourceModule(
+    id: module.id,
+    name: module.name,
+    version: module.version,
+    description: module.description,
+    hosts: module.hosts,
+    capabilities: module.capabilities,
+    adult: module.adult,
+    hidden: module.hidden,
+    bundled: SourceSite.byId(module.id).bundled,
+    installed: module.installed,
+    previous: module.previous,
+    token: module.token,
+    error: module.error,
+  );
 
   @override
   Future<ModuleStore> moduleIndex() async {
@@ -1063,9 +1079,13 @@ class NativeRepository extends AppRepository {
   }
 
   @override
-  Future<String> installModule(String token) async {
+  Future<String> installModule(String token, {bool bundled = false}) async {
     _adminPermission();
-    final result = await _call({'action': 'installModule', 'token': token});
+    final result = await _call({
+      'action': 'installModule',
+      'token': token,
+      'bundled': bundled,
+    });
     _installSources(result['sources']);
     return result['source'] as String;
   }

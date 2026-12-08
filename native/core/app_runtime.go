@@ -403,7 +403,7 @@ func nativeDispatch(input nativeInput) (any, error) {
 	case "prepareModule":
 		return engine.prepareModule(ctx, input.File, input.URL, input.Source, input.Bundled)
 	case "installModule":
-		return engine.installModule(input.Token)
+		return engine.installStagedModule(input.Token, input.Bundled)
 	case "uninstallModule":
 		return engine.uninstallModule(input.Source)
 	case "updateBundledModules":

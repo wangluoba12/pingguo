@@ -30,6 +30,7 @@ type SourceDescriptor struct {
 	KeepDetailEpisodes bool
 	ContinuousFeed     bool
 	BrowserFingerprint bool
+	Bundled            bool
 	ValidCategory      func(category string) bool
 	Rankings           []RankingBoard
 }
