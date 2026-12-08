@@ -340,64 +340,83 @@ class _ShortFeedPageState extends State<ShortFeedPage> {
 
   Widget _channelBar() => SizedBox(
     height: _headerHeight,
-    child: Row(
+    child: Stack(
+      fit: StackFit.expand,
       children: [
-        for (final channel in _ShortChannel.values)
-          Expanded(
-            child: Semantics(
-              selected: _channel == channel,
-              button: true,
-              child: InkWell(
-                onTap: () => _chooseChannel(channel),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      tr(channel.title),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _channel == channel
-                            ? Colors.white
-                            : Colors.white60,
-                        fontWeight: _channel == channel
-                            ? FontWeight.w800
-                            : FontWeight.w600,
-                        fontSize: 16,
-                        shadows: const [
-                          Shadow(color: Colors.black87, blurRadius: 4),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      width: 16,
-                      height: 2,
-                      decoration: BoxDecoration(
-                        color: _channel == channel
-                            ? Colors.white
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ],
-                ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 48),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 240),
+              child: Row(
+                children: [
+                  for (final channel in _ShortChannel.values)
+                    Expanded(child: _channelButton(channel)),
+                ],
               ),
             ),
           ),
-        const SizedBox(width: 12),
-        IconButton(
-          tooltip: tr('搜索红果短剧'),
-          onPressed: () => setState(() => _searchOpen = true),
-          icon: const Icon(
-            Icons.search_rounded,
-            color: Colors.white,
-            shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+        ),
+        Align(
+          alignment: Alignment.centerRight,
+          child: SizedBox(
+            width: 48,
+            child: IconButton(
+              tooltip: tr('搜索红果短剧'),
+              onPressed: () => setState(() => _searchOpen = true),
+              icon: const Icon(
+                Icons.search_rounded,
+                color: Colors.white,
+                shadows: [Shadow(color: Colors.black87, blurRadius: 4)],
+              ),
+            ),
           ),
         ),
       ],
     ),
   );
+
+  Widget _channelButton(_ShortChannel channel) {
+    final selected = _channel == channel;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => _chooseChannel(channel),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        overlayColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.pressed) ? Colors.transparent : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              tr(channel.title),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: selected ? Colors.white : Colors.white60,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                fontSize: 16,
+                shadows: const [Shadow(color: Colors.black87, blurRadius: 4)],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Container(
+              width: 16,
+              height: 2,
+              decoration: BoxDecoration(
+                color: selected ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _searchBar() => Material(
     color: _searchOpen ? const Color(0xff242428) : const Color(0xb9212125),
