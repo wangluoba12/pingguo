@@ -139,7 +139,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
     });
     if (query.isNotEmpty) {
       _debounce = Timer(
-        const Duration(milliseconds: 320),
+        const Duration(milliseconds: 120),
         () => unawaited(_search(query, revision)),
       );
     }
@@ -378,6 +378,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
+        resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xff1b1b1d),
         body: Stack(
           fit: StackFit.expand,
@@ -910,7 +911,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   double _ratedMillis = 0;
   double _rateBeforeLongPress = 1.0;
   bool _longPressSpeeding = false;
-  static const _longPressRate = 0.5;
+  static const _longPressRate = 1.5;
   bool _retried = false;
   int _episodeIndex = 0;
   int _quality = 0;
@@ -1712,7 +1713,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                 child: Padding(
                   padding: EdgeInsets.symmetric(horizontal: 18, vertical: 10),
                   child: Text(
-                    '0.5x',
+                    '1.5x',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 20,
