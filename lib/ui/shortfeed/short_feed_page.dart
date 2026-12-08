@@ -18,7 +18,6 @@ import '../detail/detail_page.dart';
 import '../explore/source_actions.dart';
 import '../shell/app_shell.dart';
 import '../player/danmaku_overlay.dart';
-import 'short_comments_sheet.dart';
 import '../widgets/cover_backdrop.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/status_view.dart';
@@ -71,10 +70,11 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   double _channelTravel = 0;
 
   void _switchChannelBySwipe() {
-    if (_channelTravel.abs() < 48) return;
+    final travel = _channelTravel;
+    setState(() => _channelTravel = 0);
+    if (travel.abs() < 48) return;
     final values = _ShortChannel.values;
-    final next =
-        (_channel.index + (_channelTravel < 0 ? 1 : -1)) % values.length;
+    final next = (_channel.index + (travel < 0 ? 1 : -1)) % values.length;
     final target = values[(next + values.length) % values.length];
     if (target == _channel) return;
     unawaited(_refreshChannel(target));
@@ -391,48 +391,66 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                       behavior: HitTestBehavior.opaque,
                       onHorizontalDragStart: widget.expanded
                           ? null
-                          : (_) => _channelTravel = 0,
+                          : (_) => setState(() => _channelTravel = 0),
                       onHorizontalDragUpdate: widget.expanded
                           ? null
-                          : (event) =>
-                                _channelTravel += event.primaryDelta ?? 0,
+                          : (event) => setState(() {
+                              _channelTravel =
+                                  (_channelTravel + (event.primaryDelta ?? 0))
+                                      .clamp(
+                                        -MediaQuery.sizeOf(context).width * .6,
+                                        MediaQuery.sizeOf(context).width * .6,
+                                      );
+                            }),
                       onHorizontalDragEnd: widget.expanded
                           ? null
                           : (_) => _switchChannelBySwipe(),
-                      child: PageView.builder(
-                        key: ValueKey(_feedViewRevision),
-                        controller: _pager,
-                        scrollDirection: Axis.vertical,
-                        physics: (_searchOpen || _swipeEpisodes)
-                            ? const NeverScrollableScrollPhysics()
-                            : const AlwaysScrollableScrollPhysics(
-                                parent: ClampingScrollPhysics(),
-                              ),
-                        itemCount: _items.length,
-                        onPageChanged: (index) {
-                          setState(() => _active = index);
-                          if (index >= _items.length - 3 && _hasMore) {
-                            unawaited(_load(more: true));
-                          }
-                        },
-                        itemBuilder: (context, index) => _ShortItem(
-                          key: ValueKey(_items[index].id),
-                          drama: _items[index],
-                          repo: _repo,
-                          store: widget.store,
-                          active: visible && !_searchOpen && index == _active,
-                          expanded: widget.expanded,
-                          onExpand: widget.onExpand,
-                          swipeEpisodes: _swipeEpisodes,
-                          onSwipeMode: () =>
-                              setState(() => _swipeEpisodes = !_swipeEpisodes),
-                          onMoveDrama: _moveDrama,
-                          onPullRefresh: index == 0 ? refresh : null,
-                          options: _options,
-                          related: _items
-                              .where((item) => item.id != _items[index].id)
-                              .take(8)
-                              .toList(),
+                      child: AnimatedContainer(
+                        duration: _channelTravel == 0
+                            ? const Duration(milliseconds: 240)
+                            : Duration.zero,
+                        curve: Curves.easeOutCubic,
+                        transform: Matrix4.translationValues(
+                          _channelTravel * .32,
+                          0,
+                          0,
+                        ),
+                        child: PageView.builder(
+                          key: ValueKey(_feedViewRevision),
+                          controller: _pager,
+                          scrollDirection: Axis.vertical,
+                          physics: (_searchOpen || _swipeEpisodes)
+                              ? const NeverScrollableScrollPhysics()
+                              : const AlwaysScrollableScrollPhysics(
+                                  parent: ClampingScrollPhysics(),
+                                ),
+                          itemCount: _items.length,
+                          onPageChanged: (index) {
+                            setState(() => _active = index);
+                            if (index >= _items.length - 3 && _hasMore) {
+                              unawaited(_load(more: true));
+                            }
+                          },
+                          itemBuilder: (context, index) => _ShortItem(
+                            key: ValueKey(_items[index].id),
+                            drama: _items[index],
+                            repo: _repo,
+                            store: widget.store,
+                            active: visible && !_searchOpen && index == _active,
+                            expanded: widget.expanded,
+                            onExpand: widget.onExpand,
+                            swipeEpisodes: _swipeEpisodes,
+                            onSwipeMode: () => setState(
+                              () => _swipeEpisodes = !_swipeEpisodes,
+                            ),
+                            onMoveDrama: _moveDrama,
+                            onPullRefresh: index == 0 ? refresh : null,
+                            options: _options,
+                            related: _items
+                                .where((item) => item.id != _items[index].id)
+                                .take(8)
+                                .toList(),
+                          ),
                         ),
                       ),
                     ),
@@ -778,6 +796,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   VideoController? _qualityPreview;
   bool _qualityMenu = false;
   bool _switchingQuality = false;
+  bool _sheetOpen = false;
   PlaybackPlan? _plan;
   DramaDetail? _detail;
   Duration _position = Duration.zero;
@@ -801,7 +820,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   int _generation = 0;
   String? _error;
 
-  bool get _visible => widget.active;
+  bool get _visible => widget.active || _sheetOpen;
   Duration get _elapsedMedia => Duration(
     milliseconds:
         (_ratedMillis + _playClock.elapsedMilliseconds * widget.options.rate)
@@ -878,19 +897,27 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _comments() async {
-    final episodes = _detail?.episodes;
-    final episode = episodes != null && _episodeIndex < episodes.length
-        ? episodes[_episodeIndex]
-        : null;
-    await _showShortSheet<void>(
-      context,
-      (_) => ShortCommentsSheet(
-        dramaId: widget.drama.id,
-        episodeId: episode?.number.toString() ?? '${_episodeIndex + 1}',
-        title: episode?.label ?? tr('第 {0} 集', [_episodeIndex + 1]),
-      ),
-      keyboardAware: true,
+  void _recordWatch() {
+    final detail = _detail;
+    final episodes = detail?.episodes;
+    if (episodes == null ||
+        episodes.isEmpty ||
+        _episodeIndex >= episodes.length) {
+      return;
+    }
+    unawaited(
+      widget.store
+          .saveWatch(
+            WatchEntry(
+              drama: widget.drama.merge(detail!.drama),
+              episode: episodes[_episodeIndex].number,
+              position: 0,
+              duration: 0,
+              updatedAt: DateTime.now(),
+            ),
+            quiet: true,
+          )
+          .catchError((Object _) {}),
     );
   }
 
@@ -1004,6 +1031,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       );
       if (!_current(generation)) return;
       setState(() => _loading = false);
+      _recordWatch();
       unawaited(
         controller.waitUntilFirstFrameRendered
             .then((_) {
@@ -1190,6 +1218,33 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     unawaited(_player?.setVolume(_muted ? 0 : 100).catchError((Object _) {}));
   }
 
+  void _toggleSwipeMode() {
+    widget.onSwipeMode();
+    _hint(
+      widget.swipeEpisodes
+          ? tr('上下滑动切换剧集，点击左右箭头切换整部剧')
+          : tr('上下滑动切换整部剧，点击左右箭头切换剧集'),
+    );
+  }
+
+  void _hint(String text) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(
+          text,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+        duration: const Duration(milliseconds: 1600),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: const Color(0xe6242428),
+        margin: const EdgeInsets.fromLTRB(24, 0, 24, 96),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
   void _moveEpisode(int direction) {
     if (_loading) return;
     final next = _episodeIndex + direction;
@@ -1214,7 +1269,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     final detail = _detail;
     if (detail == null) return;
     final drama = widget.drama.merge(detail.drama);
-    final resume = _player != null && !_userPaused && !_ended;
+    setState(() => _sheetOpen = true);
     _syncPlay();
     final selected = await _showShortSheet<int>(
       context,
@@ -1238,7 +1293,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       ),
     );
     if (!mounted) return;
-    if (resume && !_userPaused && !_ended) _syncPlay();
+    setState(() => _sheetOpen = false);
+    _syncPlay();
     if (selected != null && selected != _episodeIndex && !_loading) {
       _userPaused = false;
       await _prepare(episode: selected);
@@ -1386,18 +1442,26 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _more() => _showShortSheet<void>(
-    context,
-    (_) => _ShortSettings(
-      options: widget.options,
-      onRate: _changeRate,
-      onFit: (fill) => setState(() => widget.options.fill = fill),
-      onPreferHd: (value) => setState(() {
-        widget.options.preferHd = value;
-        _quality = 0;
-      }),
-    ),
-  );
+  Future<void> _more() async {
+    setState(() => _sheetOpen = true);
+    _syncPlay();
+    await _showShortSheet<void>(
+      context,
+      (_) => _ShortSettings(
+        options: widget.options,
+        onRate: _changeRate,
+        onFit: (fill) => setState(() => widget.options.fill = fill),
+        onPreferHd: (value) => setState(() {
+          widget.options.preferHd = value;
+          _quality = 0;
+        }),
+      ),
+    );
+    if (mounted) {
+      setState(() => _sheetOpen = false);
+      _syncPlay();
+    }
+  }
 
   Future<void> _favorite() async {
     try {
@@ -1660,12 +1724,6 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 8),
                   _action(
-                    Icons.chat_bubble_outline_rounded,
-                    tr('评论'),
-                    _comments,
-                  ),
-                  const SizedBox(height: 8),
-                  _action(
                     Icons.subtitles_outlined,
                     tr('弹幕'),
                     _toggleDanmaku,
@@ -1753,7 +1811,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
                         ? tr('滑动切集，点击改为切剧')
                         : tr('滑动切剧，点击改为切集'),
                     color: widget.swipeEpisodes ? _gold : Colors.white,
-                    onTap: widget.onSwipeMode,
+                    onTap: _toggleSwipeMode,
                   ),
                   const SizedBox(width: 8),
                   if (widget.expanded) ...[
