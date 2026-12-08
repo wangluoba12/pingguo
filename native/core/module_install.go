@@ -70,6 +70,9 @@ func (engine *nativeEngine) modules() ([]nativeModuleInfo, error) {
 		if !registeredProviderSource(module.manifest.ID) {
 			info.Error = "模块未能加载，详见诊断日志"
 		}
+		if modules, _ := readBundledModules(); modules[info.ID].raw != nil {
+			info.Hidden = true
+		}
 		items = append(items, info)
 	}
 	return items, nil
