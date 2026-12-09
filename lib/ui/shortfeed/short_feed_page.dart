@@ -11,6 +11,7 @@ import '../../app_language.dart';
 import '../../core_bridge.dart';
 import '../../danmaku_controller.dart';
 import '../../danmaku_style.dart';
+import '../../feed_warmup.dart';
 import '../../local_store.dart';
 import '../../models.dart';
 import '../app_scope.dart';
@@ -297,13 +298,21 @@ class ShortFeedPageState extends State<ShortFeedPage> {
         lane: 'short-feed-${channel.name}',
       );
       CatalogPage result;
-      try {
-        result = await request();
-      } catch (error) {
-        if (more || !error.toString().contains('context canceled')) rethrow;
-        await Future<void>.delayed(const Duration(milliseconds: 350));
-        if (!mounted || revision != _feedRevision) return false;
-        result = await request();
+      final canUseWarm = !more && channel == _ShortChannel.recommended;
+      if (canUseWarm) await FeedWarmup.instance.ensureReady();
+      if (!mounted || revision != _feedRevision) return false;
+      final warmed = canUseWarm ? FeedWarmup.instance.takeCatalog() : null;
+      if (warmed != null && warmed.items.isNotEmpty) {
+        result = warmed;
+      } else {
+        try {
+          result = await request();
+        } catch (error) {
+          if (more || !error.toString().contains('context canceled')) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 350));
+          if (!mounted || revision != _feedRevision) return false;
+          result = await request();
+        }
       }
       if (!mounted || revision != _feedRevision) return false;
       if (!more && _items.isNotEmpty && !result.fresh) return false;
@@ -1170,58 +1179,96 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     try {
       await _detachPlayer();
       if (!_current(generation)) return;
-      final detail = _detail ?? await widget.repo.detail(widget.drama);
+      final canWarm = !retry && _episodeIndex == 0 && start == Duration.zero;
+      if (canWarm) await FeedWarmup.instance.ensureReady();
       if (!_current(generation)) return;
-      if (detail.episodes.isEmpty) throw StateError(tr('暂无可播放剧集'));
-      setState(() => _detail = detail);
-      final plan = await widget.repo.resolve(
-        widget.drama,
-        detail.episodes[_episodeIndex],
-        quality: _quality > 0
-            ? _quality
-            : widget.options.preferHd
-            ? 0
-            : -1,
-      );
-      if (!_current(generation)) {
-        await _release(plan);
-        return;
+      final warmed = canWarm ? FeedWarmup.instance.takePlayer() : null;
+      final bool warmedMatches = warmed != null &&
+          warmed.detail.episodes.isNotEmpty &&
+          warmed.detail.drama.id == widget.drama.id;
+      if (warmedMatches) {
+        _plan = warmed.plan;
+        _detail = warmed.detail;
+        _danmaku.setPlan(warmed.plan);
+        setState(() {
+          _player = warmed.player;
+          _controller = warmed.controller;
+        });
+        _bind(warmed.player, generation);
+        await warmed.player.setVolume(_muted ? 0 : 100);
+        if (!_current(generation)) return;
+        await warmed.player.setRate(widget.options.rate);
+        if (!_current(generation)) return;
+      } else {
+        if (warmed != null) {
+          await warmed.player.dispose().catchError((Object _) {});
+          await _release(warmed.plan);
+        }
+        final detail = _detail ?? await widget.repo.detail(widget.drama);
+        if (!_current(generation)) return;
+        if (detail.episodes.isEmpty) throw StateError(tr('暂无可播放剧集'));
+        setState(() => _detail = detail);
+        final plan = await widget.repo.resolve(
+          widget.drama,
+          detail.episodes[_episodeIndex],
+          quality: _quality > 0
+              ? _quality
+              : widget.options.preferHd
+              ? 0
+              : -1,
+        );
+        if (!_current(generation)) {
+          await _release(plan);
+          return;
+        }
+        _plan = plan;
+        _danmaku.setPlan(plan);
+        if (plan.url.isEmpty) throw StateError(tr('播放地址不可用'));
+        final player = Player(
+          configuration: const PlayerConfiguration(bufferSize: 96 * 1024 * 1024),
+        );
+        final controller = VideoController(player);
+        setState(() {
+          _player = player;
+          _controller = controller;
+        });
+        _bind(player, generation);
+        await _configurePlayer(player, plan);
+        if (!_current(generation)) return;
+        await player.setVolume(_muted ? 0 : 100);
+        if (!_current(generation)) return;
+        await player.setRate(widget.options.rate);
+        if (!_current(generation)) return;
+        await player.open(
+          Media(plan.url, httpHeaders: plan.headers, start: start),
+          play: false,
+        );
       }
-      _plan = plan;
-      _danmaku.setPlan(plan);
-      if (plan.url.isEmpty) throw StateError(tr('播放地址不可用'));
-      final player = Player(
-        configuration: const PlayerConfiguration(bufferSize: 96 * 1024 * 1024),
-      );
-      final controller = VideoController(player);
-      setState(() {
-        _player = player;
-        _controller = controller;
-      });
-      _bind(player, generation);
-      await _configurePlayer(player, plan);
-      if (!_current(generation)) return;
-      await player.setVolume(_muted ? 0 : 100);
-      if (!_current(generation)) return;
-      await player.setRate(widget.options.rate);
-      if (!_current(generation)) return;
-      await player.open(
-        Media(plan.url, httpHeaders: plan.headers, start: start),
-        play: false,
-      );
       if (!_current(generation)) return;
       setState(() => _loading = false);
       _recordWatch();
-      unawaited(
-        controller.waitUntilFirstFrameRendered
-            .then((_) {
+      final activeController = _controller;
+      if (activeController != null) {
+        unawaited(
+          activeController.waitUntilFirstFrameRendered
+              .then((_) {
+                if (_current(generation) && !_hasFrame) {
+                  setState(() => _hasFrame = true);
+                  _syncDanmaku();
+                }
+              })
+              .catchError((Object _) {}),
+        );
+        if (warmedMatches) {
+          unawaited(
+            Future<void>.delayed(const Duration(milliseconds: 120)).then((_) {
               if (_current(generation) && !_hasFrame) {
                 setState(() => _hasFrame = true);
-                _syncDanmaku();
               }
-            })
-            .catchError((Object _) {}),
-      );
+            }),
+          );
+        }
+      }
       _syncDanmaku();
       if (_error == null) _syncPlay();
     } catch (e) {

@@ -14,6 +14,7 @@ import 'account_store.dart';
 import 'boss_key.dart';
 import 'core_bridge.dart';
 import 'diary_service.dart';
+import 'feed_warmup.dart';
 import 'local_files.dart';
 import 'local_store.dart';
 import 'mini_edge_snap.dart';
@@ -149,11 +150,13 @@ class _AppBootstrapState extends State<AppBootstrap>
         LocalFiles(Directory(path.join(support.path, 'store'))),
       );
       final accountStore = await AccountStore.open(preferences);
+      repository.access = local;
+      // 启动页等待期并行预热首屏数据与首个视频缓冲，不阻塞界面进入。
+      unawaited(FeedWarmup.instance.warm(repository));
       if (!mounted) return;
       setState(() {
         store = local;
         account = accountStore;
-        repository.access = local;
       });
     } catch (failure) {
       if (mounted) setState(() => error = failure);
