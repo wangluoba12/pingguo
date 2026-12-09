@@ -944,6 +944,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
   double _rateBeforeLongPress = 1.0;
   bool _longPressSpeeding = false;
   static const _longPressRate = 1.5;
+  int _resurfaceGeneration = 0;
   bool _retried = false;
   int _episodeIndex = 0;
   int _quality = 0;
@@ -985,9 +986,33 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
     _syncDanmaku();
     if (widget.active && _player == null && !_loading && _error == null) {
       unawaited(_prepare());
-    } else {
-      _syncPlay();
+      return;
     }
+    if (widget.active && !old.active && _player != null) {
+      // 从其它界面切回：视频 surface 重建时会先绘出几秒旧帧/马赛克，
+      // 用封面盖住直到首帧真正渲染完成。
+      final generation = ++_resurfaceGeneration;
+      final controller = _controller;
+      if (controller != null) {
+        setState(() => _hasFrame = false);
+        void reveal() {
+          if (mounted && generation == _resurfaceGeneration) {
+            setState(() => _hasFrame = true);
+            _syncDanmaku();
+          }
+        }
+        unawaited(
+          controller.waitUntilFirstFrameRendered
+              .then((_) => reveal())
+              .catchError((Object _) => reveal()),
+        );
+        unawaited(
+          Future<void>.delayed(const Duration(milliseconds: 900))
+              .then((_) => reveal()),
+        );
+      }
+    }
+    _syncPlay();
   }
 
   @override
@@ -1665,6 +1690,24 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             fit: widget.options.fill ? BoxFit.cover : BoxFit.contain,
             pauseUponEnteringBackgroundMode: false,
           ),
+        // 首帧渲染前用清晰封面盖住视频纹理，避免切回界面时出现几秒马赛克/旧帧。
+        AnimatedOpacity(
+          opacity: _hasFrame ? 0 : 1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          child: IgnorePointer(
+            child: CoverBackdrop(
+              drama: drama,
+              sigma: 36,
+              opacity: 1,
+              overlay: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x66000000), Color(0x00000000), Color(0x88000000)],
+              ),
+            ),
+          ),
+        ),
         if (widget.active && _danmaku.supported)
           Positioned.fill(
             top: MediaQuery.paddingOf(context).top + _headerHeight + 8,
