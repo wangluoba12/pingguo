@@ -220,8 +220,11 @@ class ShortFeedPageState extends State<ShortFeedPage> {
     }
     _active = index;
     _closeSearch();
+    // 新增剧集后 PageView 的 itemCount 变了，直接 jumpToPage 常落在旧位置，
+    // 需要滑一下才触发渲染。用新 key 重建 PageView 并从选中项开始，保证立即显示。
+    setState(() => _feedViewRevision++);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _pager.hasClients && _active == index) {
+      if (mounted) {
         _pager.jumpToPage(index);
       }
     });
