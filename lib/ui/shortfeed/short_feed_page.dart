@@ -1051,23 +1051,26 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         _syncDanmaku();
       }
     }
-    // 暂停态下 seek 到当前位置，逼解码器向新 surface 重新输出一帧。
-    if (player != null &&
-        player.platform is NativePlayer &&
-        !player.state.playing) {
+    // 暂停态下解码器不会主动出帧：短暂播放一小段逼它输出当前画面，再回到暂停。
+    if (player != null && !player.state.playing) {
       try {
-        await player.seek(player.state.position);
+        await player.play();
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+        if (mounted && generation == _resurfaceGeneration && !_shouldPlay) {
+          await player.pause();
+        }
       } catch (_) {}
     }
+    // 等新帧真正画到屏幕上，最多等 1.5 秒。
     try {
       await controller.waitUntilFirstFrameRendered.timeout(
-        const Duration(milliseconds: 600),
+        const Duration(milliseconds: 1500),
       );
     } catch (_) {}
     if (!mounted || generation != _resurfaceGeneration) return;
     final elapsed = DateTime.now().difference(started);
-    if (elapsed < const Duration(milliseconds: 350)) {
-      await Future<void>.delayed(const Duration(milliseconds: 350) - elapsed);
+    if (elapsed < const Duration(milliseconds: 400)) {
+      await Future<void>.delayed(const Duration(milliseconds: 400) - elapsed);
     }
     reveal();
   }
@@ -1781,7 +1784,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
             key: ObjectKey(controller),
             controller: controller,
             controls: NoVideoControls,
-            fill: Colors.transparent,
+            fill: Colors.black,
             fit: widget.options.fill ? BoxFit.cover : BoxFit.contain,
             pauseUponEnteringBackgroundMode: false,
           ),
