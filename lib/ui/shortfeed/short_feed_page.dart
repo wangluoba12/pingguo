@@ -1024,36 +1024,52 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       return;
     }
     if (widget.active && !old.active && _player != null) {
-      // 从其它界面切回：视频 surface 重建时会先绘出几秒旧帧/马赛克，
-      // 用封面盖住直到首帧真正渲染完成。
+      // 从其它界面切回：surface 重建会先绘出旧帧/半帧（马赛克），
+      // 先用封面盖住，等播放器重新输出一帧完整画面后再揭开。
       final generation = ++_resurfaceGeneration;
       final controller = _controller;
       if (controller != null) {
         setState(() => _hasFrame = false);
-        final started = DateTime.now();
-        void reveal() {
-          if (mounted && generation == _resurfaceGeneration) {
-            setState(() => _hasFrame = true);
-            _syncDanmaku();
-          }
-        }
-        // surface 重建后 waitUntilFirstFrameRendered 可能因"曾经出过首帧"立即返回，
-        // 此时揭开封面会露出未解码的旧帧/马赛克；过早完成则改由延时兜底揭示。
-        unawaited(
-          controller.waitUntilFirstFrameRendered.then((_) {
-            if (DateTime.now().difference(started) >=
-                const Duration(milliseconds: 320)) {
-              reveal();
-            }
-          }).catchError((Object _) {}),
-        );
-        unawaited(
-          Future<void>.delayed(const Duration(milliseconds: 900))
-              .then((_) => reveal()),
-        );
+        unawaited(_revealAfterResurface(controller, generation));
       }
     }
     _syncPlay();
+  }
+
+  /// surface 重建后等到真正渲染出新帧再揭开封面。
+  Future<void> _revealAfterResurface(
+    VideoController controller,
+    int generation,
+  ) async {
+    final player = _player;
+    final started = DateTime.now();
+    var revealed = false;
+    void reveal() {
+      if (mounted && !revealed && generation == _resurfaceGeneration) {
+        revealed = true;
+        setState(() => _hasFrame = true);
+        _syncDanmaku();
+      }
+    }
+    // 暂停态下 seek 到当前位置，逼解码器向新 surface 重新输出一帧。
+    if (player != null &&
+        player.platform is NativePlayer &&
+        !player.state.playing) {
+      try {
+        await player.seek(position: player.state.position);
+      } catch (_) {}
+    }
+    try {
+      await controller.waitUntilFirstFrameRendered.timeout(
+        const Duration(milliseconds: 600),
+      );
+    } catch (_) {}
+    if (!mounted || generation != _resurfaceGeneration) return;
+    final elapsed = DateTime.now().difference(started);
+    if (elapsed < const Duration(milliseconds: 350)) {
+      await Future<void>.delayed(const Duration(milliseconds: 350) - elapsed);
+    }
+    reveal();
   }
 
   @override

@@ -80,7 +80,7 @@ class FeedWarmup {
     final running = _running;
     if (running == null) return Future<void>.value();
     return running.timeout(
-      const Duration(milliseconds: 1200),
+      const Duration(seconds: 4),
       onTimeout: () {},
     );
   }

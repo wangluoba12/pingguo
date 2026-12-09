@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -473,22 +474,216 @@ class _BootScreen extends StatefulWidget {
   State<_BootScreen> createState() => _BootScreenState();
 }
 
+/// 启动画面：圆角图标 + 呼吸光晕 + 扩散光环 + 扫光 + 逐字浮现的名称。
 class _BootScreenState extends State<_BootScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 700),
+    duration: const Duration(milliseconds: 1500),
   )..forward();
   late final Animation<double> _fade = CurvedAnimation(
     parent: _controller,
-    curve: Curves.easeOut,
+    curve: Interval(0.25, 0.75, curve: Curves.easeOut),
   );
+
+  static const _size = 104.0;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
+
+  Widget _icon() {
+    final t = _controller;
+    final pop = Tween<double>(begin: 0.6, end: 1).animate(
+      CurvedAnimation(
+        parent: t,
+        curve: const Interval(0, 0.42, curve: Curves.elasticOut),
+      ),
+    );
+    final glow = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(parent: t, curve: const Interval(0, 0.35)),
+    );
+    return SizedBox(
+      width: 220,
+      height: 220,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // 扩散光环：两道先后向外淡出的圆环
+          for (final delay in [0.18, 0.5])
+            AnimatedBuilder(
+              animation: t,
+              builder: (_, _) {
+                final v = Interval(delay, delay + 0.4).transform(t.value);
+                if (v <= 0 || v >= 1) return const SizedBox.shrink();
+                return Transform.scale(
+                  scale: 0.5 + v * 0.95,
+                  child: Container(
+                    width: 220,
+                    height: 220,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.28 * (1 - v)),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          // 呼吸光晕
+          AnimatedBuilder(
+            animation: t,
+            builder: (_, _) {
+              final breath = 0.5 + 0.5 * _sin(t.value * math.pi * 6);
+              return Container(
+                width: _size + 36 + breath * 10,
+                height: _size + 36 + breath * 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withValues(
+                        alpha: glow.value * (0.16 + 0.08 * breath),
+                      ),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+          // 圆角图标 + 扫光
+          ScaleTransition(
+            scale: pop,
+            child: Container(
+              width: _size,
+              height: _size,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 24,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(26),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Image.asset(
+                      'assets/brand/launch_logo.png',
+                      fit: BoxFit.cover,
+                    ),
+                    // 扫光：一道斜向高光从左上滑到右下
+                    AnimatedBuilder(
+                      animation: t,
+                      builder: (_, _) {
+                        final v = Interval(0.3, 0.75).transform(t.value);
+                        return Transform.translate(
+                          offset: Offset(-180 + v * 360, -180 + v * 360),
+                          child: Container(
+                            width: 70,
+                            height: 300,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [
+                                  Colors.white.withValues(alpha: 0),
+                                  Colors.white.withValues(alpha: 0.38),
+                                  Colors.white.withValues(alpha: 0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _title() {
+    const title = appName;
+    return [
+      const SizedBox(height: 18),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < title.length; i++)
+            AnimatedBuilder(
+              animation: _controller,
+              builder: (_, _) {
+                final v = Interval(
+                  0.3 + i * 0.07,
+                  0.62 + i * 0.07,
+                  curve: Curves.easeOutBack,
+                ).transform(_controller.value);
+                return Opacity(
+                  opacity: v.clamp(0, 1),
+                  child: Transform.translate(
+                    offset: Offset(0, 16 * (1 - v)),
+                    child: Text(
+                      title[i],
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 4,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+    ];
+  }
+
+  Widget _progress() => widget.error == null
+      ? const Padding(
+          padding: EdgeInsets.only(top: 44),
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(
+              strokeWidth: 2.4,
+              color: Colors.white54,
+            ),
+          ),
+        )
+      : Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            children: [
+              Text(
+                widget.error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
+              ),
+              if (widget.onRetry != null) const SizedBox(height: 16),
+              if (widget.onRetry != null)
+                FilledButton(
+                  onPressed: widget.onRetry,
+                  child: Text(tr('重新打开')),
+                ),
+            ],
+          ),
+        );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -498,55 +693,11 @@ class _BootScreenState extends State<_BootScreen>
         opacity: _fade,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.asset(
-              'assets/brand/launch_logo.png',
-              width: 112,
-              height: 112,
-            ),
-            const SizedBox(height: 22),
-            Text(
-              appName,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 26,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 2,
-              ),
-            ),
-            const SizedBox(height: 40),
-            if (widget.error == null)
-              const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2.4,
-                  color: Colors.white54,
-                ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 32),
-                child: Column(
-                  children: [
-                    Text(
-                      widget.error!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                    if (widget.onRetry != null)
-                      const SizedBox(height: 16),
-                    if (widget.onRetry != null)
-                      FilledButton(
-                        onPressed: widget.onRetry,
-                        child: Text(tr('重新打开')),
-                      ),
-                  ],
-                ),
-              ),
-          ],
+          children: [..._title(), _icon(), _progress()],
         ),
       ),
     ),
   );
 }
+
+double _sin(double x) => math.sin(x);
