@@ -1030,16 +1030,22 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       final controller = _controller;
       if (controller != null) {
         setState(() => _hasFrame = false);
+        final started = DateTime.now();
         void reveal() {
           if (mounted && generation == _resurfaceGeneration) {
             setState(() => _hasFrame = true);
             _syncDanmaku();
           }
         }
+        // surface 重建后 waitUntilFirstFrameRendered 可能因"曾经出过首帧"立即返回，
+        // 此时揭开封面会露出未解码的旧帧/马赛克；过早完成则改由延时兜底揭示。
         unawaited(
-          controller.waitUntilFirstFrameRendered
-              .then((_) => reveal())
-              .catchError((Object _) => reveal()),
+          controller.waitUntilFirstFrameRendered.then((_) {
+            if (DateTime.now().difference(started) >=
+                const Duration(milliseconds: 320)) {
+              reveal();
+            }
+          }).catchError((Object _) {}),
         );
         unawaited(
           Future<void>.delayed(const Duration(milliseconds: 900))
