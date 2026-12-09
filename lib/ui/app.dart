@@ -617,7 +617,7 @@ class _BootScreenState extends State<_BootScreen>
   }
 
   List<Widget> _title() {
-    const title = appName;
+    final title = appName;
     return [
       const SizedBox(height: 18),
       Row(

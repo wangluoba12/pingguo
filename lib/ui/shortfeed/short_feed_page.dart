@@ -1056,7 +1056,7 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
         player.platform is NativePlayer &&
         !player.state.playing) {
       try {
-        await player.seek(position: player.state.position);
+        await player.seek(player.state.position);
       } catch (_) {}
     }
     try {
