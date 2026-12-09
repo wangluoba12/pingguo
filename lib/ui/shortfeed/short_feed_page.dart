@@ -63,6 +63,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
   int _feedViewRevision = 0;
   int _nextPage = 1;
   final _lastShown = <_ShortChannel, String>{};
+  final _channelCache = <_ShortChannel, _ChannelSnapshot>{};
   final _feedPreferences = SharedPreferencesAsync();
   final _openedChannels = <_ShortChannel>{};
   double _headerPullDistance = 0;
@@ -88,10 +89,41 @@ class ShortFeedPageState extends State<ShortFeedPage> {
 
   Future<void> _refreshChannel(_ShortChannel channel) async {
     final changed = _channel != channel;
+    final isRefresh = !changed;
     await _repo.cancelShortFeed();
     if (!mounted) return;
     if (_active >= 0 && _active < _items.length) {
       _lastShown[_channel] = _items[_active].id;
+      if (changed) {
+        _channelCache[_channel] = _ChannelSnapshot(
+          items: List<Drama>.from(_items),
+          index: _active,
+          nextPage: _nextPage,
+          hasMore: _hasMore,
+        );
+      }
+    }
+    final cached = changed ? _channelCache[channel] : null;
+    if (cached != null && cached.items.isNotEmpty) {
+      setState(() {
+        _channel = channel;
+        _items
+          ..clear()
+          ..addAll(cached.items);
+        _active = cached.index.clamp(0, _items.length - 1);
+        _nextPage = cached.nextPage;
+        _hasMore = cached.hasMore;
+        _feedViewRevision++;
+        _loading = false;
+        _loadingMore = false;
+        _error = '';
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _pager.hasClients) {
+          _pager.jumpToPage(_active);
+        }
+      });
+      return;
     }
     setState(() {
       _channel = channel;
@@ -2122,6 +2154,19 @@ class _ShortPlaybackOptions {
 const _sheetText = Color(0xff191919);
 const _sheetMuted = Color(0xff64615c);
 const _shortRates = [.5, .75, 1.0, 1.25, 1.5, 2.0];
+
+class _ChannelSnapshot {
+  _ChannelSnapshot({
+    required this.items,
+    required this.index,
+    required this.nextPage,
+    required this.hasMore,
+  });
+  final List<Drama> items;
+  final int index;
+  final int nextPage;
+  final bool hasMore;
+}
 
 String _rateLabel(double rate) =>
     '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
