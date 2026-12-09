@@ -95,12 +95,18 @@ class _AppBootstrapState extends State<AppBootstrap>
   LocalStore? store;
   AccountStore? account;
   Object? error;
+  bool _minSplashDone = false;
   late AppDevice device = widget.device;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(
+      Future<void>.delayed(const Duration(milliseconds: 1200)).then((_) {
+        if (mounted) setState(() => _minSplashDone = true);
+      }),
+    );
     _initialize();
   }
 
@@ -164,13 +170,16 @@ class _AppBootstrapState extends State<AppBootstrap>
   }
 
   @override
-  Widget build(BuildContext context) => DuanjuApp(
-    repository: repository,
-    store: store,
-    account: account,
-    bootstrapError: error?.toString(),
-    onRetry: _initialize,
-    television: device.television,
-    version: device.version,
-  );
+  Widget build(BuildContext context) {
+    final ready = store != null && _minSplashDone;
+    return DuanjuApp(
+      repository: repository,
+      store: ready ? store : null,
+      account: ready ? account : null,
+      bootstrapError: ready ? error?.toString() : null,
+      onRetry: _initialize,
+      television: device.television,
+      version: device.version,
+    );
+  }
 }

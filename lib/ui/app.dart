@@ -464,28 +464,86 @@ class _DuanjuAppState extends State<DuanjuApp> with WidgetsBindingObserver {
   }
 }
 
-class _BootScreen extends StatelessWidget {
+class _BootScreen extends StatefulWidget {
   const _BootScreen({this.error, this.onRetry});
   final String? error;
   final VoidCallback? onRetry;
 
   @override
+  State<_BootScreen> createState() => _BootScreenState();
+}
+
+class _BootScreenState extends State<_BootScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..forward();
+  late final Animation<double> _fade = CurvedAnimation(
+    parent: _controller,
+    curve: Curves.easeOut,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: const Color(0xff1a1a1a),
     body: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+      child: FadeTransition(
+        opacity: _fade,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: 24,
           children: [
-            if (error == null) const CircularProgressIndicator(),
-            Text(
-              error ?? tr('正在打开{0}', [appName]),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium,
+            Image.asset(
+              'assets/brand/launch_logo.png',
+              width: 112,
+              height: 112,
             ),
-            if (error != null && onRetry != null)
-              FilledButton(onPressed: onRetry, child: Text(tr('重新打开'))),
+            const SizedBox(height: 22),
+            Text(
+              appName,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 2,
+              ),
+            ),
+            const SizedBox(height: 40),
+            if (widget.error == null)
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: Colors.white54,
+                ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  children: [
+                    Text(
+                      widget.error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                    if (widget.onRetry != null)
+                      const SizedBox(height: 16),
+                    if (widget.onRetry != null)
+                      FilledButton(
+                        onPressed: widget.onRetry,
+                        child: Text(tr('重新打开')),
+                      ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
