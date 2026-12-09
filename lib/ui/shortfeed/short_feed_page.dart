@@ -826,11 +826,31 @@ class ShortFeedPageState extends State<ShortFeedPage> {
             itemBuilder: (context, index) {
               final item = _matches[index];
               return ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: 52,
+                    height: 70,
+                    child: CoverImage(
+                      key: ValueKey('search-${item.id}'),
+                      drama: item,
+                      repository: _repo,
+                      placeholder: const ColoredBox(color: Color(0xff3a3a3e)),
+                      retryable: false,
+                    ),
+                  ),
+                ),
                 title: Text(
                   item.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
+                subtitle: Text(
+                  item.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
                 ),
                 trailing: const Icon(
                   Icons.play_circle_outline_rounded,
