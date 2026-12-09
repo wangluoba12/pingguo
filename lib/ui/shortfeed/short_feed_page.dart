@@ -421,7 +421,9 @@ class ShortFeedPageState extends State<ShortFeedPage> {
         (ModalRoute.of(context)?.isCurrent ?? true);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
-      child: Scaffold(
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(viewInsets: EdgeInsets.zero),
+        child: Scaffold(
         resizeToAvoidBottomInset: false,
         backgroundColor: const Color(0xff1b1b1d),
         body: Stack(
@@ -557,6 +559,7 @@ class ShortFeedPageState extends State<ShortFeedPage> {
                 ),
               ),
           ],
+        ),
         ),
       ),
     );
