@@ -10,13 +10,17 @@ import '../shell/app_shell.dart';
 import '../widgets/choice_panel.dart';
 
 Future<void> pickSource(BuildContext anchor, LocalStore store) async {
-  final source = exploreSource(store);
-  if (source == null) return;
-  await showChoicePanel<String>(
+  final current = exploreSource(store);
+  if (current == null) return;
+  final value = await showChoicePanel<String>(
     context: anchor,
     title: tr('全部站源'),
-    options: [ChoiceOption(source.id, source.name)],
-    selected: source.id,
+    options: [
+      for (final site in store.sources)
+        if (site.id != hiddenBrowseSourceId)
+          ChoiceOption(site.id, site.name),
+    ],
+    selected: current.id,
     grid: ChoiceGrid.sources,
     action: store.profile.admin
         ? (
@@ -27,6 +31,15 @@ Future<void> pickSource(BuildContext anchor, LocalStore store) async {
           )
         : null,
   );
+  if (value == null || value == current.id) return;
+  try {
+    await store.setSource(value);
+  } catch (_) {
+    if (!anchor.mounted) return;
+    ScaffoldMessenger.maybeOf(
+      anchor,
+    )?.showSnackBar(SnackBar(content: Text(tr('未能切换站源，请重试'))));
+  }
 }
 
 Future<void> openSearch(

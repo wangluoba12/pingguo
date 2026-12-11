@@ -188,7 +188,9 @@ func (cache *nativeCoverCache) fetch(key string, drama LibraryDrama, referer, fa
 }
 
 func (cache *nativeCoverCache) download(ctx context.Context, address, referer string) ([]byte, error) {
-	request, err := http.NewRequestWithContext(context.WithValue(ctx, nativeCoverNetworkKey{}, true), http.MethodGet, address, nil)
+	// 封面优先走系统 DNS（国内 CDN 域名用境外 EDNS 子网解析会拿到不可达 IP）。
+	// 被墙域名由 cdnTransport 普通路径自动 fallback 到备用 DNS，无需强制标记。
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}

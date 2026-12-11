@@ -10,12 +10,21 @@ import 'ranking_models.dart';
 import 'source_catalog.dart';
 
 const recommendTab = CatalogCategory('app:recommend', '推荐');
-const exploreSourceId = 'maccms';
+const hiddenBrowseSourceId = 'hongguo';
 
-SourceSite? exploreSource(LocalStore store) =>
-    store.canBrowse && store.allowsSource(exploreSourceId)
-    ? SourceSite.byId(exploreSourceId)
-    : null;
+SourceSite? exploreSource(LocalStore store) {
+  if (!store.canBrowse) return null;
+  final selected = store.source;
+  if (selected.isNotEmpty &&
+      selected != hiddenBrowseSourceId &&
+      store.allowsSource(selected)) {
+    return SourceSite.byId(selected);
+  }
+  for (final site in store.sources) {
+    if (site.id != hiddenBrowseSourceId) return site;
+  }
+  return null;
+}
 
 CatalogCategory rankingTab(RankingBoard board) =>
     CatalogCategory('app:rank:${board.id}', board.name);
