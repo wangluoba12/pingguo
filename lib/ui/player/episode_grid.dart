@@ -244,7 +244,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
               Text(
                 group.key,
                 style: TextStyle(
-                  fontSize: 17,
+                  fontSize: 20,
                   fontWeight: FontWeight.w700,
                   color: theme.colorScheme.onSurface,
                 ),
@@ -266,7 +266,12 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           row++)
         cells.add(
           Padding(
-            padding: const EdgeInsets.only(bottom: _cellGap),
+            padding: EdgeInsets.fromLTRB(
+              widget.inset,
+              0,
+              widget.inset,
+              _cellGap,
+            ),
             child: SizedBox(
               height: _cellHeight,
               child: Row(
