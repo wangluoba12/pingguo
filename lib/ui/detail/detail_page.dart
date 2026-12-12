@@ -1685,11 +1685,14 @@ class _DetailPageState extends State<DetailPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final columns = m.columnsFor(constraints.maxWidth);
+        final extent = _cellExtent(details, m);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final entry in routes.entries)
-              _routeSection(details, m, entry.key, entry.value, columns, current),
+              _routeSection(
+                details, m, entry.key, entry.value, columns, extent, current,
+              ),
           ],
         );
       },
@@ -1702,6 +1705,7 @@ class _DetailPageState extends State<DetailPage> {
     String route,
     List<int> indices,
     int columns,
+    double extent,
     int? current,
   ) {
     return Column(
@@ -1729,8 +1733,8 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ),
         for (var row = 0; row < (indices.length / columns).ceil(); row++)
-          Padding(
-            padding: EdgeInsets.only(bottom: m.cellGap),
+          SizedBox(
+            height: extent,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: m.cellGap,

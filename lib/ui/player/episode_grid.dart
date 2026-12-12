@@ -62,6 +62,19 @@ class _EpisodeGridState extends State<EpisodeGrid> {
 
   List<Episode> get _episodes => widget.episodes;
   Set<int> get _selected => widget.selected;
+
+  // 按线路名分组，返回 (线路名, 全局索引列表)；单线路返回空。
+  List<MapEntry<String, List<int>>> get _routeGroups {
+    final first = _episodes.isEmpty ? '' : _episodes.first.route;
+    if (first.isEmpty || _episodes.any((episode) => episode.route != first)) {
+      final groups = <String, List<int>>{};
+      for (var i = 0; i < _episodes.length; i++) {
+        (groups[_episodes[i].route] ??= []).add(i);
+      }
+      if (groups.length > 1) return groups.entries.toList();
+    }
+    return const [];
+  }
   bool _locked(int index) =>
       widget.downloaded.contains(index) || widget.downloading.contains(index);
 
@@ -212,6 +225,88 @@ class _EpisodeGridState extends State<EpisodeGrid> {
     }
   }
 
+  Widget _groupedList(BuildContext context, List<MapEntry<String, List<int>>> groups) {
+    final theme = Theme.of(context);
+    final cells = <Widget>[];
+    for (final group in groups) {
+      cells.add(
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            widget.inset,
+            cells.isEmpty ? _listTop : _listTop + 8,
+            widget.inset,
+            8,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                group.key,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                tr('共 {0} 集', [group.value.length]),
+                style: TextStyle(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      for (var row = 0;
+          row < (group.value.length / _columns).ceil();
+          row++)
+        cells.add(
+          SizedBox(
+            height: _cellHeight,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 0),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: _cellGap,
+                children: [
+                  for (var col = 0; col < _columns; col++)
+                    Expanded(
+                      child: () {
+                        final offset = row * _columns + col;
+                        if (offset >= group.value.length) {
+                          return const SizedBox.shrink();
+                        }
+                        final index = group.value[offset];
+                        return _EpisodeCell(
+                          episode: _episodes[index],
+                          named: false,
+                          current: index == widget.current,
+                          watched: index < widget.current,
+                          selected: null,
+                          onPressed: () => widget.onPick(index),
+                          displayLabel: '${_episodes[index].displayNumber}',
+                        );
+                      }(),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+    }
+    return SingleChildScrollView(
+      controller: _scroll,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: cells,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -236,6 +331,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
         );
       }
       final selecting = widget.selecting;
+      // 多线路且非下载多选时，按线路分组展示；下载多选保留原网格以维持拖拽
+      if (!selecting && _routeGroups.isNotEmpty) {
+        return _groupedList(context, _routeGroups);
+      }
       final rows = SliverFixedExtentList(
         itemExtent: _rowExtent,
         delegate: SliverChildBuilderDelegate(
@@ -337,6 +436,7 @@ class _EpisodeCell extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.marker,
+    this.displayLabel,
   });
   final Episode episode;
   final bool named;
@@ -345,6 +445,7 @@ class _EpisodeCell extends StatelessWidget {
   final bool? selected;
   final VoidCallback? onPressed;
   final IconData? marker;
+  final String? displayLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -436,7 +537,7 @@ class _EpisodeCell extends StatelessWidget {
                           ),
                         )
                       else
-                        Text('${episode.number}', style: style),
+                        Text(displayLabel ?? '${episode.number}', style: style),
                     ],
                   ),
                 ),
