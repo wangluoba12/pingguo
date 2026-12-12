@@ -40,6 +40,9 @@ func (engine *nativeEngine) nativeCategories(ctx context.Context, source string,
 		return nil, errors.New("请选择有效站源")
 	}
 	version := providerModuleVersion(p)
+	if engine.downloader != nil && engine.downloader.IsVip() {
+		version += "+vip"
+	}
 	engine.mu.Lock()
 	cached := append([]Category{}, engine.categoryOptions[source]...)
 	current := engine.categoryVersions[source] == version

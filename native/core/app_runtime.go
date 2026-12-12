@@ -406,6 +406,10 @@ func nativeDispatch(input nativeInput) (any, error) {
 		if engine.downloader != nil {
 			engine.downloader.SetVipExpireTime(input.VipExpireTime)
 		}
+		engine.mu.Lock()
+		engine.categoryOptions = nil
+		engine.categoryVersions = nil
+		engine.mu.Unlock()
 		return true, nil
 	case "resourceSettings":
 		return engine.resourceSettings(), nil
