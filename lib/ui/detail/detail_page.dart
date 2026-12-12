@@ -1688,78 +1688,91 @@ class _DetailPageState extends State<DetailPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final entry in routes.entries) ...[
-              Padding(
-                padding: EdgeInsets.only(
-                  top: entry.key == routes.keys.first ? 0 : 14,
-                  bottom: 8,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                  textBaseline: TextBaseline.alphabetic,
-                  children: [
-                    Text(
-                      entry.key,
-                      style: TextStyle(
-                        fontSize: m.section,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      tr('共 {0} 集', [entry.value.length]),
-                      style: TextStyle(
-                        fontSize: m.summary,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (var row = 0;
-                  row < (entry.value.length / columns).ceil();
-                  row++)
-                Padding(
-                  padding: EdgeInsets.only(bottom: m.cellGap),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: m.cellGap,
-                    children: [
-                      for (var col = 0; col < columns; col++)
-                        Expanded(
-                          child: () {
-                            final offset = row * columns + col;
-                            if (offset >= entry.value.length) {
-                              return const SizedBox.shrink();
-                            }
-                            final index = entry.value[offset];
-                            final episode = details.episodes[index];
-                            return _EpisodeCell(
-                              key: index == current
-                                  ? _currentEpisode
-                                  : ValueKey('episode-${episode.id}'),
-                              episode: episode,
-                              named: false,
-                              metrics: m,
-                              current: index == current,
-                              watched: current != null && index < current,
-                              displayLabel: '${episode.displayNumber}',
-                              onPressed: () => _play(index),
-                            );
-                          }(),
-                        ),
-                    ],
-                  ),
-                ),
-              if (entry.key != routes.keys.last)
-                Padding(
-                  padding: EdgeInsets.symmetric(vertical: 6),
-                  child: Divider(height: 1),
-                ),
-            ],
-          );
+            for (final entry in routes.entries)
+              _routeSection(details, m, entry.key, entry.value, columns, current),
+          ];
         },
       );
+  }
+
+  Widget _routeSection(
+    DramaDetails details,
+    _Metrics m,
+    String route,
+    List<int> indices,
+    int columns,
+    int? current,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                route,
+                style: TextStyle(fontSize: m.section, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                tr('共 {0} 集', [indices.length]),
+                style: TextStyle(
+                  fontSize: m.summary,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        for (var row = 0; row < (indices.length / columns).ceil(); row++)
+          Padding(
+            padding: EdgeInsets.only(bottom: m.cellGap),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: m.cellGap,
+              children: [
+                for (var col = 0; col < columns; col++)
+                  Expanded(
+                    child: _routeCell(
+                      details,
+                      m,
+                      indices,
+                      row * columns + col,
+                      current,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _routeCell(
+    DramaDetails details,
+    _Metrics m,
+    List<int> indices,
+    int offset,
+    int? current,
+  ) {
+    if (offset >= indices.length) return const SizedBox.shrink();
+    final index = indices[offset];
+    final episode = details.episodes[index];
+    return _EpisodeCell(
+      key: index == current
+          ? _currentEpisode
+          : ValueKey('episode-${episode.id}'),
+      episode: episode,
+      named: false,
+      metrics: m,
+      current: index == current,
+      watched: current != null && index < current,
+      displayLabel: '${episode.displayNumber}',
+      onPressed: () => _play(index),
+    );
   }
 }
 
