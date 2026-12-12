@@ -1459,18 +1459,6 @@ class PlaybackSession extends ChangeNotifier {
 
   Future<void> retryFromStart() => play(_index);
 
-  bool get hasRouteSwitch => _plan?.hasAlternative ?? false;
-
-  String get routeLabel {
-    final plan = _plan;
-    if (plan == null || plan.routeCount <= 1) return '1/1';
-    return '${plan.routeIndex + 1}/${plan.routeCount}';
-  }
-
-  Future<void> switchRoute() =>
-      play(_index,
-          position: currentPosition, recovery: PlaybackRecoveryAction.alternative);
-
   Future<void> switchOnline() {
     _online = true;
     return retry();
