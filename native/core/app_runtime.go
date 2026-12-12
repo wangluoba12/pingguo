@@ -26,6 +26,8 @@ type Config struct {
 type Downloader struct {
 	rankings          rankingCache
 	cfg               Config
+	vipMu             sync.RWMutex
+	vipExpireTime     int64
 	client            *http.Client
 	reserveMu         sync.Mutex
 	reserveNext       uint64
@@ -43,6 +45,27 @@ type Downloader struct {
 }
 
 func DefaultConfig() Config { return Config{MaxPagesPerSort: 50, PageSize: 30, Retries: 2} }
+
+// SetVipExpireTime 记录当前账号会员到期时间（Unix 秒，0 表示非会员）。
+func (d *Downloader) SetVipExpireTime(value int64) {
+	if d == nil {
+		return
+	}
+	d.vipMu.Lock()
+	d.vipExpireTime = value
+	d.vipMu.Unlock()
+}
+
+// IsVip 判断当前账号是否为有效会员。
+func (d *Downloader) IsVip() bool {
+	if d == nil {
+		return false
+	}
+	d.vipMu.RLock()
+	expire := d.vipExpireTime
+	d.vipMu.RUnlock()
+	return expire > 0 && time.Now().Unix() < expire
+}
 
 type LibraryDrama struct {
 	MetadataSchema int      `json:"metadataSchema"`
@@ -95,6 +118,7 @@ type nativeInput struct {
 	Version         string                  `json:"version"`
 	Since           string                  `json:"since"`
 	Account         json.RawMessage         `json:"account"`
+	VipExpireTime   int64                   `json:"vipExpireTime"`
 	Device          string                  `json:"device"`
 	File            string                  `json:"file"`
 	URL             string                  `json:"url"`
@@ -378,6 +402,11 @@ func nativeDispatch(input nativeInput) (any, error) {
 		})
 	case "updateSystemProxy":
 		return true, engine.updateSystemProxy(input.SystemProxy)
+	case "saveAccountState":
+		if engine.downloader != nil {
+			engine.downloader.SetVipExpireTime(input.VipExpireTime)
+		}
+		return true, nil
 	case "resourceSettings":
 		return engine.resourceSettings(), nil
 	case "saveResourceSettings":

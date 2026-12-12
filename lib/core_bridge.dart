@@ -282,6 +282,7 @@ abstract class AppRepository {
   Future<SourceAccount> ensureGuestSourceAccount(String source) async =>
       sourceAccount(source);
   Future<void> initialize();
+  Future<void> syncAccountState(int vipExpireTime) async {}
   Future<CatalogPage> catalog(
     String source, {
     int page = 1,
@@ -855,6 +856,11 @@ class NativeRepository extends AppRepository {
         message.contains('已注册') ||
         message.contains('重复') ||
         message.contains('占用');
+  }
+
+  @override
+  Future<void> syncAccountState(int vipExpireTime) async {
+    await _call({'action': 'saveAccountState', 'vipExpireTime': vipExpireTime});
   }
 
   Future<Map<String, dynamic>> _call(Map<String, dynamic> input) async {

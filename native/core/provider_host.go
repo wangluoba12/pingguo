@@ -65,6 +65,7 @@ type Host interface {
 	Reserve(ctx context.Context, address, lane string) (ticket uint64, err error)
 	Retries() int
 	MaxPages() int
+	IsVip() bool
 	Fetch(ctx context.Context, request HTTPRequest) (HTTPResponse, error)
 	BaseURL(source string) string
 	PreferredSite(source string) string

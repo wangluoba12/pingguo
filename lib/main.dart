@@ -156,6 +156,16 @@ class _AppBootstrapState extends State<AppBootstrap>
         LocalFiles(Directory(path.join(support.path, 'store'))),
       );
       final accountStore = await AccountStore.open(preferences);
+      await repository.syncAccountState(
+        accountStore.user?.vipExpireTime ?? 0,
+      );
+      accountStore.addListener(() {
+        unawaited(
+          repository.syncAccountState(
+            accountStore.user?.vipExpireTime ?? 0,
+          ),
+        );
+      });
       repository.access = local;
       // 启动页等待期并行预热首屏数据与首个视频缓冲，不阻塞界面进入。
       unawaited(FeedWarmup.instance.warm(repository));
