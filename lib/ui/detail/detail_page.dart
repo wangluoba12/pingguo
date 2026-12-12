@@ -671,7 +671,12 @@ class _DetailPageState extends State<DetailPage> {
                   ),
                 ),
               SliverPadding(
-                padding: EdgeInsets.fromLTRB(left, 12, right, 24),
+                padding: EdgeInsets.fromLTRB(
+                  _hasRoutes(details) ? 20 + left : left,
+                  12,
+                  _hasRoutes(details) ? 20 + right : right,
+                  24,
+                ),
                 sliver: SliverToBoxAdapter(
                   child: _hasRoutes(details)
                       ? _routeGroups(details, m)
