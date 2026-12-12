@@ -950,6 +950,8 @@ class PlaybackSession extends ChangeNotifier {
       ].join(','),
     );
     await platform.setProperty('network-timeout', '20');
+    await platform.setProperty('hr-seek', 'no');
+    await platform.setProperty('hr-seek-framedrop', 'yes');
     if (Platform.isIOS) {
       await platform.setProperty('vid', _videoHidden ? 'no' : 'auto');
     }

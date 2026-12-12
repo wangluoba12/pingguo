@@ -148,5 +148,7 @@ Future<void> configureWarmPlayer(Player player, PlaybackPlan plan) async {
     await platform.setProperty('cache-secs', '30');
     await platform.setProperty('demuxer-readahead-secs', '30');
     await platform.setProperty('cache-backbuffer', '65536');
+    await platform.setProperty('hr-seek', 'no');
+    await platform.setProperty('hr-seek-framedrop', 'yes');
   } catch (_) {}
 }

@@ -1330,6 +1330,8 @@ class _ShortItemState extends State<_ShortItem> with WidgetsBindingObserver {
       await platform.setProperty('cache-secs', '30');
       await platform.setProperty('demuxer-readahead-secs', '30');
       await platform.setProperty('cache-backbuffer', '65536');
+      await platform.setProperty('hr-seek', 'no');
+      await platform.setProperty('hr-seek-framedrop', 'yes');
     }
   }
 
