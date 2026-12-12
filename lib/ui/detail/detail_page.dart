@@ -656,7 +656,7 @@ class _DetailPageState extends State<DetailPage> {
                   child: _episodeHeader(details, m),
                 ),
               ),
-              if (details.groupCount > 1)
+              if (details.groupCount > 1 && !_hasRoutes(details))
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: m.chip + 2,
@@ -673,7 +673,9 @@ class _DetailPageState extends State<DetailPage> {
               SliverPadding(
                 padding: EdgeInsets.fromLTRB(left, 12, right, 24),
                 sliver: SliverToBoxAdapter(
-                  child: _swipeGroups(details, m, gutter: 20),
+                  child: _hasRoutes(details)
+                      ? _routeGroups(details, m)
+                      : _swipeGroups(details, m, gutter: 20),
                 ),
               ),
             ],
@@ -783,14 +785,18 @@ class _DetailPageState extends State<DetailPage> {
                 height: desktop ? 44 : 48,
                 child: _episodeHeader(details, m),
               ),
-              if (details.groupCount > 1)
+              if (details.groupCount > 1 && !_hasRoutes(details))
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: _wideGroupBar(details, m),
                 ),
               Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: desktop ? _grid(details, m) : _swipeGroups(details, m),
+                child: _hasRoutes(details)
+                    ? _routeGroups(details, m)
+                    : desktop
+                    ? _grid(details, m)
+                    : _swipeGroups(details, m),
               ),
             ],
           );
@@ -1661,6 +1667,100 @@ class _DetailPageState extends State<DetailPage> {
       ],
     );
   }
+
+  bool _hasRoutes(DramaDetails details) {
+    if (details.episodes.length < 2) return false;
+    final first = details.episodes.first.route;
+    if (first.isEmpty) return false;
+    return details.episodes.any((episode) => episode.route != first);
+  }
+
+  Widget _routeGroups(DramaDetails details, _Metrics m) {
+    final routes = <String, List<int>>{};
+    for (var i = 0; i < details.episodes.length; i++) {
+      final route = details.episodes[i].route;
+      (routes[route] ??= []).add(i);
+    }
+    final current = details.currentIndex;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = m.columnsFor(constraints.maxWidth);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final entry in routes.entries) ...[
+              Padding(
+                padding: EdgeInsets.only(
+                  top: entry.key == routes.keys.first ? 0 : 14,
+                  bottom: 8,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      entry.key,
+                      style: TextStyle(
+                        fontSize: m.section,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      tr('共 {0} 集', [entry.value.length]),
+                      style: TextStyle(
+                        fontSize: m.summary,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (var row = 0;
+                  row < (entry.value.length / columns).ceil();
+                  row++)
+                Padding(
+                  padding: EdgeInsets.only(bottom: m.cellGap),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: m.cellGap,
+                    children: [
+                      for (var col = 0; col < columns; col++)
+                        Expanded(
+                          child: () {
+                            final offset = row * columns + col;
+                            if (offset >= entry.value.length) {
+                              return const SizedBox.shrink();
+                            }
+                            final index = entry.value[offset];
+                            final episode = details.episodes[index];
+                            return _EpisodeCell(
+                              key: index == current
+                                  ? _currentEpisode
+                                  : ValueKey('episode-${episode.id}'),
+                              episode: episode,
+                              named: false,
+                              metrics: m,
+                              current: index == current,
+                              watched: current != null && index < current,
+                              displayLabel: '${episode.displayNumber}',
+                              onPressed: () => _play(index),
+                            );
+                          }(),
+                        ),
+                    ],
+                  ),
+                ),
+              if (entry.key != routes.keys.last)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Divider(height: 1),
+                ),
+            ],
+          );
+        },
+      );
+  }
 }
 
 class _GroupChip extends StatelessWidget {
@@ -1726,6 +1826,7 @@ class _EpisodeCell extends StatelessWidget {
     required this.current,
     required this.watched,
     required this.onPressed,
+    this.displayLabel,
   });
   final Episode episode;
   final bool named;
@@ -1733,6 +1834,7 @@ class _EpisodeCell extends StatelessWidget {
   final bool current;
   final bool watched;
   final VoidCallback onPressed;
+  final String? displayLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1790,7 +1892,7 @@ class _EpisodeCell extends StatelessWidget {
                     ),
                   )
                 else
-                  Center(child: Text('${episode.number}', style: style)),
+                  Center(child: Text(displayLabel ?? '${episode.number}', style: style)),
                 if (episode.vip)
                   Positioned(
                     right: 5,

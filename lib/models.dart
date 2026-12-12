@@ -303,6 +303,23 @@ class Episode {
   final bool? vertical;
   final bool audio;
 
+  // 站源模块把线路名写进 pageUrl（多线路时），App 据此把选集分组显示。
+  String get route {
+    final value = raw['pageUrl'];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+    return '';
+  }
+
+  // 方块上显示线路内集号；从"第N集"标题里提取，回退到全局序号。
+  int get displayNumber {
+    final match = RegExp(r'\d+').firstMatch(title);
+    if (match != null) {
+      final value = int.tryParse(match.group(0) ?? '');
+      if (value != null && value > 0) return value;
+    }
+    return number;
+  }
+
   static final _numbered = RegExp(
     r'^(第|ep\.?|e)?\s*\d+\s*[集章话話回期节節]?$',
     caseSensitive: false,
