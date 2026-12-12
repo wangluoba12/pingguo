@@ -1186,12 +1186,13 @@ class NativeRepository extends AppRepository {
     bool force = false,
   }) async => CatalogPage.fromJson(
     await _read(
-      switch ((query.isEmpty, lane.isEmpty)) {
-        (false, false) => '$lane-catalog-$source-search',
-        (false, true) => 'catalog-$source-search',
-        (true, true) => 'catalog-$source',
-        (true, false) => 'catalog-$source-$lane',
-      },
+      [
+        if (lane.isNotEmpty) lane,
+        'catalog',
+        source,
+        if (query.isNotEmpty) 'search',
+        if (category.isNotEmpty) category.replaceAll(':', '-'),
+      ].join('-'),
       {
         'action': 'catalog',
         'source': source,
