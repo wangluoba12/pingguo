@@ -1733,23 +1733,26 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ),
         for (var row = 0; row < (indices.length / columns).ceil(); row++)
-          SizedBox(
-            height: extent,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: m.cellGap,
-              children: [
-                for (var col = 0; col < columns; col++)
-                  Expanded(
-                    child: _routeCell(
-                      details,
-                      m,
-                      indices,
-                      row * columns + col,
-                      current,
+          Padding(
+            padding: EdgeInsets.only(bottom: m.cellGap),
+            child: SizedBox(
+              height: extent,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: m.cellGap,
+                children: [
+                  for (var col = 0; col < columns; col++)
+                    Expanded(
+                      child: _routeCell(
+                        details,
+                        m,
+                        indices,
+                        row * columns + col,
+                        current,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
       ],

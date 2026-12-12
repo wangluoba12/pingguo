@@ -265,10 +265,10 @@ class _EpisodeGridState extends State<EpisodeGrid> {
           row < (group.value.length / _columns).ceil();
           row++)
         cells.add(
-          SizedBox(
-            height: _cellHeight,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 0),
+          Padding(
+            padding: const EdgeInsets.only(bottom: _cellGap),
+            child: SizedBox(
+              height: _cellHeight,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: _cellGap,
