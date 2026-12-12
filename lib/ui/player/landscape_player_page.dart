@@ -948,6 +948,13 @@ class _LandscapePlayerPageState extends State<LandscapePlayerPage>
                       : null,
                 ),
               ),
+              if (session.hasRouteSwitch)
+                _textButton(
+                  session.routeLabel,
+                  tr('线路'),
+                  ready ? () => unawaited(session.switchRoute()) : null,
+                  bold: true,
+                ),
               CompositedTransformTarget(
                 link: _links[_Panel.speed]!,
                 child: _textButton(
