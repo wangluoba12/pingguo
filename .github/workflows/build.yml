@@ -70,6 +70,7 @@ jobs:
           PACKAGE_NAME: com.apps.epid
           PROJECT_URL: https://3ks.hulku.cn
           UPDATE_SERVER_URL: https://3ks.hulku.cn
+          MODULE_UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAuljxsHANSB2PnpngLtA3KbgUtlFSkph7FHyUPTbvmSs=
           RELEASE_URL: https://3ks.hulku.cn/releases/2.0.31+143/
           ACCOUNT_API_BASE: https://3ks.hulku.cn
           GOPROXY: https://goproxy.cn,direct
@@ -160,6 +161,7 @@ jobs:
           PACKAGE_NAME: com.apps.epid
           PROJECT_URL: https://3ks.hulku.cn
           UPDATE_SERVER_URL: https://3ks.hulku.cn
+          MODULE_UPDATE_PUBLIC_KEY: MCowBQYDK2VwAyEAuljxsHANSB2PnpngLtA3KbgUtlFSkph7FHyUPTbvmSs=
           RELEASE_URL: https://3ks.hulku.cn/releases/2.0.31+143/
           ACCOUNT_API_BASE: https://3ks.hulku.cn
           GOPROXY: https://goproxy.cn,direct
