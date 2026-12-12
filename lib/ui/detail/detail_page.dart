@@ -1690,9 +1690,10 @@ class _DetailPageState extends State<DetailPage> {
           children: [
             for (final entry in routes.entries)
               _routeSection(details, m, entry.key, entry.value, columns, current),
-          ];
-        },
-      );
+          ],
+        );
+      },
+    );
   }
 
   Widget _routeSection(
