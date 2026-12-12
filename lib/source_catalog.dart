@@ -40,7 +40,7 @@ class SourceCatalog {
     final topics = remote.any(
       (category) => category.id.startsWith(topicPrefix),
     );
-    final local = topics
+    final local = topics || remote.isNotEmpty
         ? const <String>[]
         : ({
             for (final drama in _library.values) categoryName(drama.category),
