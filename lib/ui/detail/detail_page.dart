@@ -350,9 +350,45 @@ class _DetailPageState extends State<DetailPage> {
     );
   }
 
+  // 福利类内容需要有效会员：非会员弹窗引导，会员直接放行。
+  Future<bool> _confirmVipMembership() async {
+    final account = AppScope.of(context).account;
+    final expire = account?.user?.vipExpireTime ?? 0;
+    if (expire * 1000 > DateTime.now().millisecondsSinceEpoch) return true;
+    if (!mounted) return false;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(tr('会员专享内容')),
+        content: Text(tr('该内容仅限会员观看，开通会员后即可解锁。')),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(tr('取消')),
+          ),
+          FilledButton(
+            autofocus: true,
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(tr('去开通')),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return false;
+    if (account == null) return false;
+    await openPage<void>(
+      context,
+      (_) => AccountPage(account: account, onLoggedIn: () {}),
+    );
+    if (!mounted) return false;
+    final after = AppScope.of(context).account?.user?.vipExpireTime ?? 0;
+    return after * 1000 > DateTime.now().millisecondsSinceEpoch;
+  }
+
   Future<bool> _play(int index, {bool resume = false}) async {
     final details = _details!;
     final episode = details.episodes[index];
+    if (episode.vip && !await _confirmVipMembership()) return false;
     if (episode.vip &&
         SourceSite.byId(details.drama.source).vipPrompt &&
         await showDialog<bool>(
