@@ -242,7 +242,7 @@ class _EpisodeGridState extends State<EpisodeGrid> {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                group.key,
+                group.key.isEmpty ? tr('播放线路') : group.key,
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,

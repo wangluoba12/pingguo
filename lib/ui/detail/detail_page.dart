@@ -1759,7 +1759,7 @@ class _DetailPageState extends State<DetailPage> {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Text(
-                route,
+                route.isEmpty ? tr('播放线路') : route,
                 style: TextStyle(fontSize: m.section, fontWeight: FontWeight.w700),
               ),
               const SizedBox(width: 8),

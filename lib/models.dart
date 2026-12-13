@@ -304,10 +304,27 @@ class Episode {
   final bool audio;
 
   // 站源模块把线路名写进 pageUrl（多线路时），App 据此把选集分组显示。
+  // 部分站源把播放地址塞进 pageUrl 当线路用，那种值不能当标题显示。
   String get route {
     final value = raw['pageUrl'];
-    if (value is String && value.trim().isNotEmpty) return value.trim();
-    return '';
+    if (value is! String) return '';
+    final text = value.trim();
+    if (text.isEmpty || _looksLikeUrl(text)) return '';
+    return text;
+  }
+
+  static final RegExp _urlPattern = RegExp(
+    r'^(https?:)?//|^www\.|\.[a-z]{2,}(/|$)',
+    caseSensitive: false,
+  );
+
+  static bool _looksLikeUrl(String value) {
+    if (_urlPattern.hasMatch(value)) return true;
+    final segments = value.split('||');
+    for (final segment in segments) {
+      if (_urlPattern.hasMatch(segment.trim())) return true;
+    }
+    return false;
   }
 
   // 方块上显示线路内集号；从"第N集"标题里提取，回退到全局序号。
