@@ -16,3 +16,40 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 站源
 
 本体仅内置 `红果` 站源，站源是运行时加载的 JS 模块，由 GitHub 组织 `guoapp-modules` 统一管理。
+
+## 模块发布（必读）
+
+模块有**两条互不相通的更新链**，改错地方等于没改。
+
+### 判定
+
+`maccms`、`hongguo` 是**内置模块**（CI 里 `BUNDLED_MODULES` 注入），走**云更新通道**：
+App 只读 `{UPDATE_SERVER_URL}/v1/modules/{id}/latest.json`，对 zip 做 SHA256 + Ed25519 校验。
+**推 GitHub 仓库对它们完全无效。**
+
+其余模块走 **GitHub 索引**：`wangluoba12/guoapp-index` 的 `index.json` 指向各模块仓库的 tag。
+
+### 统一发布工具
+
+```bash
+cd /root/deek
+python3 publish_module.py {id} --dir ./模块目录 --bump patch   # 发布
+python3 publish_module.py {id} --dir ./模块目录 --dry-run       # 只校验
+python3 publish_module.py --audit                              # 全量体检
+```
+
+工具自动分流：内置模块 → 打包+签名+部署 latest.json+同步站点根 zip；第三方模块 → 推仓库+打 tag+更新索引。两者都会先跑校验。
+
+### 校验拦什么
+
+- `id` 格式、`api` 必须为 1、`adult` 必须是布尔
+- `capabilities` 必须命中 App 白名单（`native/core/module_loader.go` 的 `moduleCapabilityTypes`）；
+  写了未知能力会导致**整个模块加载失败**并报「未知能力」
+- 章节对象**禁止写 `pageUrl`**：App 的 `Episode.route` 会把它当线路名渲染成 URL。
+  备用线路请用 `playPage`（App 不认此字段，在 `resolveMedia` 里读 `task.chapter.playPage`）
+- `main.js` 不超过 4MB
+
+### 版本号
+
+云更新用 `newerModuleVersion(release, installed)` 严格递增比较，新版本必须高于已发布包。
+版本号一旦发出就不能回退。
